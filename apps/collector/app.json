@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "Borlaman Collector",
+    "slug": "borlaman-collector",
+    "scheme": "borlaman-collector",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.borlaman.collector",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Borlaman uses your location to show clients where their active pickup collector is.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Borlaman uses background location during active pickups so clients can track arrival time."
+      },
+      "config": {
+        "googleMapsApiKey": "${EXPO_PUBLIC_GOOGLE_MAPS_API_KEY}"
+      }
+    },
+    "android": {
+      "package": "com.borlaman.collector",
+      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "ACCESS_BACKGROUND_LOCATION"],
+      "config": {
+        "googleMaps": {
+          "apiKey": "${EXPO_PUBLIC_GOOGLE_MAPS_API_KEY}"
+        }
+      }
+    },
+    "plugins": ["expo-router", "expo-secure-store"],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
