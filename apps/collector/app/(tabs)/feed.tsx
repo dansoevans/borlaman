@@ -1,60 +1,114 @@
 import { getPendingRequests, type PickupRequest } from "@borlaman/shared";
-import { Button, StatusChip } from "@borlaman/ui";
-import { Link } from "expo-router";
+import { Badge, Banner, EmptyState, RequestCard, Screen, ScreenHeader, SkeletonList } from "@borlaman/ui";
+import { router, useFocusEffect } from "expo-router";
+import { Inbox, ShieldCheck, UsersRound } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
-import { RefreshControl, ScrollView, Text, View } from "react-native";
+import { View } from "react-native";
+import { loadCollectorContext, type CollectorContext } from "../../lib/collector";
 import { supabase } from "../../lib/supabase";
 
 export default function CollectorFeedScreen() {
+  const [context, setContext] = useState<CollectorContext | null>(null);
   const [requests, setRequests] = useState<PickupRequest[]>([]);
   const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const loadRequests = useCallback(async () => {
     setRefreshing(true);
-    const { data: profile } = await supabase.from("profiles").select("business_id").single();
+    setError(null);
+    const next = await loadCollectorContext();
+    setContext(next);
+    const collector = next.collector;
 
-    if (profile?.business_id) {
-      const { data } = await getPendingRequests(supabase, profile.business_id);
+    // Unverified collectors cannot see residents' requests (enforced by the database).
+    if (collector?.is_verified && collector.business_id) {
+      const { data, error: loadError } = await getPendingRequests(supabase, collector.business_id);
+      if (loadError) setError("Requests couldn't be loaded. Pull down to try again.");
       setRequests((data ?? []) as PickupRequest[]);
+    } else {
+      setRequests([]);
     }
-
     setRefreshing(false);
   }, []);
 
+  useFocusEffect(
+    useCallback(() => {
+      void loadRequests();
+    }, [loadRequests])
+  );
+
+  const businessId = context?.collector?.business_id ?? null;
+  const verified = Boolean(context?.collector?.is_verified);
+
+  // New or taken requests update the list live.
   useEffect(() => {
-    void loadRequests();
-  }, [loadRequests]);
+    if (!businessId || !verified) return;
+    const channel = supabase
+      .channel(`feed:${businessId}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "requests", filter: `business_id=eq.${businessId}` },
+        () => void loadRequests()
+      )
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [businessId, verified, loadRequests]);
+
+  function body() {
+    if (!context) return <SkeletonList />;
+    if (!context.collector) {
+      return context.isAdmin ? (
+        <EmptyState
+          icon={UsersRound}
+          title="Requests are for collectors"
+          body="As an admin you manage the team. Collectors you verify will see requests here."
+          action="Open Team"
+          onAction={() => router.push("/(tabs)/team")}
+        />
+      ) : (
+        <EmptyState icon={Inbox} title="No collector profile" body="This account isn't linked to a collector yet." />
+      );
+    }
+    if (!verified) {
+      return (
+        <EmptyState
+          icon={ShieldCheck}
+          title="Waiting for verification"
+          body="Your business needs to verify your account before requests appear. Pull down to check again."
+        />
+      );
+    }
+    if (requests.length === 0) {
+      return (
+        <EmptyState
+          icon={Inbox}
+          title="No open requests right now"
+          body="New requests show up here as residents book them. We'll alert you too."
+          action="Refresh"
+          onAction={loadRequests}
+        />
+      );
+    }
+    return (
+      <View className="gap-3">
+        {requests.map((request) => (
+          <RequestCard key={request.id} request={request} onPress={() => router.push(`/(tabs)/requests/${request.id}`)} />
+        ))}
+      </View>
+    );
+  }
 
   return (
-    <ScrollView
-      className="flex-1 bg-stone-50 px-5 pt-16 dark:bg-slate-950"
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={loadRequests} />}
-      contentContainerClassName="pb-10"
-    >
-      <Text className="text-2xl font-bold text-stone-950 dark:text-slate-50">Available requests</Text>
-      <Text className="mt-2 text-stone-600 dark:text-slate-400">Pending pickups in your service area will appear here.</Text>
-
-      <View className="mt-6 gap-3">
-        {requests.length === 0 ? (
-          <View className="rounded-xl bg-white p-4 dark:bg-slate-900">
-            <StatusChip status="pending" />
-            <Text className="mt-3 font-semibold text-stone-950 dark:text-slate-50">No requests in your area</Text>
-            <Text className="mt-1 text-sm text-stone-600 dark:text-slate-400">Go online to receive realtime pickup opportunities.</Text>
-            <Button className="mt-4" onPress={loadRequests}>Refresh</Button>
-          </View>
-        ) : (
-          requests.map((request) => (
-            <Link key={request.id} href={`/(tabs)/requests/${request.id}`} asChild>
-              <View className="rounded-xl bg-white p-4 dark:bg-slate-900">
-                <StatusChip status={request.status} />
-                <Text className="mt-3 font-bold text-stone-950 dark:text-slate-50">{request.scheduled_date} at {request.scheduled_time}</Text>
-                <Text className="mt-1 text-sm text-stone-600 dark:text-slate-400" numberOfLines={1}>{request.pickup_address}</Text>
-                <Text className="mt-2 font-semibold text-emerald-700">GHS {Number(request.estimated_price ?? 0).toFixed(2)}</Text>
-              </View>
-            </Link>
-          ))
-        )}
-      </View>
-    </ScrollView>
+    <Screen refreshing={refreshing} onRefresh={loadRequests}>
+      <ScreenHeader
+        title="Requests"
+        subtitle="Pickups waiting for a collector"
+        right={verified && requests.length > 0 ? <Badge>{`${requests.length} open`}</Badge> : null}
+      />
+      {error ? <Banner className="mb-4" tone="danger" body={error} /> : null}
+      {body()}
+    </Screen>
   );
 }

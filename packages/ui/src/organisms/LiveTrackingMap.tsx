@@ -26,7 +26,7 @@ export function LiveTrackingMap({
   const longitudeDelta = collectorLocation ? Math.abs(pickupLocation.lng - collectorLocation.lng) + 0.04 : 0.04;
 
   return (
-    <View className="overflow-hidden rounded-xl border border-stone-200 bg-white dark:border-slate-700 dark:bg-slate-900" style={{ height }}>
+    <View className="overflow-hidden rounded-3xl border border-stone-200/70 bg-white dark:border-stone-800 dark:bg-stone-900" style={{ height }}>
       <MapView
         provider={PROVIDER_GOOGLE}
         style={{ flex: 1 }}

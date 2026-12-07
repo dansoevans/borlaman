@@ -12,12 +12,11 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "jsx": "react-jsx",
-    "baseUrl": ".",
     "paths": {
-      "@borlaman/shared": ["packages/shared/src/index.ts"],
-      "@borlaman/shared/*": ["packages/shared/src/*"],
-      "@borlaman/ui": ["packages/ui/src/index.ts"],
-      "@borlaman/ui/*": ["packages/ui/src/*"]
+      "@borlaman/shared": ["./packages/shared/src/index.ts"],
+      "@borlaman/shared/*": ["./packages/shared/src/*"],
+      "@borlaman/ui": ["./packages/ui/src/index.ts"],
+      "@borlaman/ui/*": ["./packages/ui/src/*"]
     }
   }
 }

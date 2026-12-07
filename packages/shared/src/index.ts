@@ -14,6 +14,7 @@ export * from "./supabase/payments";
 export * from "./supabase/profiles";
 export * from "./supabase/ratings";
 export * from "./supabase/requests";
+export * from "./supabase/secureStorage";
 export * from "./types/domain";
 export * from "./maps/directions";
 export * from "./utils/polyline";

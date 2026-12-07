@@ -62,7 +62,23 @@ serve(async (request) => {
     return Response.json({ ok: true, duplicate: true });
   }
 
-  await adminSupabase
+  // Only complete the pickup if Paystack charged exactly what we asked for.
+  const expectedAmount = Math.round(Number(transaction.amount) * 100);
+  const paidAmount = Number(event.data?.amount);
+  const paidCurrency = String(event.data?.currency ?? "").toUpperCase();
+  const expectedCurrency = String(transaction.currency ?? "GHS").toUpperCase();
+
+  if (paidAmount !== expectedAmount || paidCurrency !== expectedCurrency) {
+    await adminSupabase
+      .from("transactions")
+      .update({ payment_status: "failed", provider_data: event.data })
+      .eq("id", transaction.id);
+
+    // 200 so Paystack stops retrying; the mismatch is kept on the transaction.
+    return Response.json({ ok: false, error: "Amount or currency mismatch" });
+  }
+
+  const { error: paidError } = await adminSupabase
     .from("transactions")
     .update({
       payment_status: "paid",
@@ -71,7 +87,12 @@ serve(async (request) => {
     })
     .eq("id", transaction.id);
 
-  await adminSupabase
+  if (paidError) {
+    return Response.json({ error: paidError.message }, { status: 500 });
+  }
+
+  // The notify_request_events trigger tells the resident and the collector.
+  const { error: requestUpdateError } = await adminSupabase
     .from("requests")
     .update({
       status: "completed",
@@ -80,15 +101,9 @@ serve(async (request) => {
     .eq("id", transaction.request_id)
     .eq("status", "awaiting_payment");
 
-  await adminSupabase.from("notifications").insert([
-    {
-      user_id: transaction.client_id,
-      type: "payment",
-      title: "Payment confirmed",
-      body: "Your Borlaman pickup payment was confirmed.",
-      data: { request_id: transaction.request_id, transaction_id: transaction.id }
-    }
-  ]);
+  if (requestUpdateError) {
+    return Response.json({ error: requestUpdateError.message }, { status: 500 });
+  }
 
   return Response.json({ ok: true });
 });

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { canTransitionRequest, type RequestStatus } from "../constants/status";
+import type { AssignedCollector } from "../types/domain";
+import { activeJobStatuses, canTransitionRequest, type RequestStatus } from "../constants/status";
 import {
   createRequestSchema,
   recordPickupDetailsSchema,
@@ -10,20 +11,53 @@ import {
   type RequestFilters,
   type RescheduleRequestInput
 } from "../schemas/request";
-import { calculateFinalPrice, estimatePickupPrice } from "../utils/pricing";
 
+// The database sets estimated_price from the business's pricing config.
 export async function createRequest(supabase: SupabaseClient, input: CreateRequestInput) {
   const parsed = createRequestSchema.parse(input);
 
+  return supabase.from("requests").insert(parsed).select("*").single();
+}
+
+/** The collector's current jobs (claimed and not yet completed or cancelled). */
+export function getCollectorJobs(supabase: SupabaseClient, collectorId: string) {
   return supabase
     .from("requests")
-    .insert({
-      ...parsed,
-      estimated_price: estimatePickupPrice(parsed.bin_size),
-      currency: "GHS"
-    })
     .select("*")
-    .single();
+    .eq("collector_id", collectorId)
+    .in("status", [...activeJobStatuses])
+    .order("scheduled_date", { ascending: true })
+    .order("scheduled_time", { ascending: true });
+}
+
+export function subscribeToCollectorJobs(
+  supabase: SupabaseClient,
+  collectorId: string,
+  callback: () => void
+) {
+  return supabase
+    .channel(`collector-jobs:${collectorId}`)
+    .on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "requests",
+        filter: `collector_id=eq.${collectorId}`
+      },
+      callback
+    )
+    .subscribe();
+}
+
+/** Time slots on a date that have reached the business's capacity. */
+export async function getFullSlots(supabase: SupabaseClient, businessId: string, scheduledDate: string) {
+  const { data, error } = await supabase.rpc("get_full_slots", {
+    target_business_id: businessId,
+    target_date: scheduledDate
+  });
+
+  return { data: (data ?? []) as string[], error };
 }
 
 export function getClientRequests(
@@ -68,15 +102,6 @@ export function getPendingRequests(supabase: SupabaseClient, businessId: string,
   }
 
   return query;
-}
-
-export function getBookedSlots(supabase: SupabaseClient, businessId: string, scheduledDate: string) {
-  return supabase
-    .from("requests")
-    .select("scheduled_time")
-    .eq("business_id", businessId)
-    .eq("scheduled_date", scheduledDate)
-    .neq("status", "cancelled");
 }
 
 export async function updateRequestStatus(
@@ -142,20 +167,67 @@ export async function cancelRequest(
     .single();
 }
 
+/** Moves a pickup to another slot. The database checks ownership, status and slot capacity. */
 export async function rescheduleRequest(
   supabase: SupabaseClient,
   requestId: string,
   input: RescheduleRequestInput
 ) {
   const parsed = rescheduleRequestSchema.parse(input);
-
   return supabase
-    .from("requests")
-    .update(parsed)
-    .eq("id", requestId)
-    .in("status", ["pending", "assigned"])
-    .select("*")
+    .rpc("reschedule_request", {
+      p_request_id: requestId,
+      p_date: parsed.scheduled_date,
+      p_time: parsed.scheduled_time
+    })
     .single();
+}
+
+/** The collector confirms they were paid in cash; the pickup is completed. */
+export function confirmCashPayment(supabase: SupabaseClient, requestId: string) {
+  return supabase.rpc("confirm_cash_payment", { p_request_id: requestId }).single();
+}
+
+/** Name, phone and rating of the collector who took a resident's pickup. */
+export async function getRequestCollector(supabase: SupabaseClient, requestId: string) {
+  const { data, error } = await supabase.rpc("get_request_collector", { p_request_id: requestId });
+  const rows = (data ?? []) as AssignedCollector[];
+  return { data: rows[0] ?? null, error };
+}
+
+/** The pickup's history, oldest first. */
+export function getRequestEvents(supabase: SupabaseClient, requestId: string) {
+  return supabase
+    .from("request_events")
+    .select("*")
+    .eq("request_id", requestId)
+    .order("created_at", { ascending: true });
+}
+
+/**
+ * Uploads a proof-of-pickup photo to the private request-photos bucket.
+ * Returns the storage path to save in the request's pickup_photos.
+ */
+export async function uploadPickupPhoto(
+  supabase: SupabaseClient,
+  userId: string,
+  requestId: string,
+  fileUri: string
+) {
+  const response = await fetch(fileUri);
+  const body = await response.arrayBuffer();
+  const path = `${userId}/${requestId}/${Date.now()}.jpg`;
+  const { error } = await supabase.storage
+    .from("request-photos")
+    .upload(path, body, { contentType: "image/jpeg", upsert: false });
+  return { path: error ? null : path, error };
+}
+
+/** Short-lived links for showing private pickup photos. */
+export async function getPickupPhotoUrls(supabase: SupabaseClient, paths: string[]) {
+  if (paths.length === 0) return [];
+  const { data } = await supabase.storage.from("request-photos").createSignedUrls(paths, 60 * 60);
+  return (data ?? []).flatMap((item) => (item.signedUrl ? [item.signedUrl] : []));
 }
 
 export async function recordPickupDetails(
@@ -164,7 +236,6 @@ export async function recordPickupDetails(
   input: RecordPickupDetailsInput
 ) {
   const parsed = recordPickupDetailsSchema.parse(input);
-  const finalPrice = calculateFinalPrice(parsed.weight_kg, parsed.per_kg_rate);
   const note = parsed.note
     ? {
         note: parsed.note,
@@ -177,8 +248,6 @@ export async function recordPickupDetails(
     .update({
       status: "picked_up",
       weight_kg: parsed.weight_kg,
-      per_kg_rate: parsed.per_kg_rate,
-      final_price: finalPrice,
       pickup_photos: parsed.pickup_photos,
       ...(note ? { collector_notes: [note] } : {})
     })

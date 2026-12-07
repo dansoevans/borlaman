@@ -10,14 +10,24 @@ export async function updateProfile(
   userId: string,
   data: ProfileUpdateInput
 ) {
-  const parsed = profileUpdateSchema.parse(data);
+  const parsed = profileUpdateSchema.safeParse(data);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const field = issue?.path.join(".") || "profile";
+    return { data: null, error: new Error(`Check ${field.replace("_", " ")}: ${issue?.message ?? "invalid value"}`) };
+  }
 
   return supabase
     .from("profiles")
-    .update({ ...parsed, updated_at: new Date().toISOString() })
+    .update({ ...parsed.data, updated_at: new Date().toISOString() })
     .eq("id", userId)
     .select("*")
     .single();
+}
+
+/** Stores (or clears, with null) the Expo push token for this device's user. */
+export function savePushToken(supabase: SupabaseClient, userId: string, token: string | null) {
+  return supabase.from("profiles").update({ push_token: token }).eq("id", userId);
 }
 
 export async function uploadAvatar(

@@ -1,23 +1,53 @@
 import {
   assignCollector,
+  binSizeDetails,
   cancelRequest,
-  getRequestById,
+  confirmCashPayment,
+  formatPickupDate,
   getDirections,
+  getPickupPhotoUrls,
+  getRequestById,
+  getRequestEvents,
   markAwaitingPayment,
   recordPickupDetails,
-  requestStatusLabels,
   subscribeToRequest,
   updateRequestStatus,
+  uploadPickupPhoto,
+  wasteTypeLabels,
   type LocationPoint,
   type PickupRequest,
+  type RequestEvent,
   type RequestStatus
 } from "@borlaman/shared";
-import { Button, Input, LiveTrackingMap, StatusChip } from "@borlaman/ui";
-import { Link, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
-import { Alert, ScrollView, Text, View } from "react-native";
+import {
+  Banner,
+  Button,
+  Card,
+  Divider,
+  EmptyState,
+  Input,
+  ListRow,
+  LiveTrackingMap,
+  Screen,
+  ScreenHeader,
+  SectionHeader,
+  SkeletonList,
+  StatusChip,
+  Timeline,
+  colors,
+  type TimelineItem
+} from "@borlaman/ui";
+import * as ImagePicker from "expo-image-picker";
+import { router, useLocalSearchParams } from "expo-router";
+import { Camera, MapPinOff, MessageCircle, Phone, PackageSearch, UserRound, X } from "lucide-react-native";
+import { useCallback, useEffect, useState } from "react";
+import { Alert, Image, Linking, Pressable, Text, View } from "react-native";
 import { useCollectorTracking } from "../../../hooks/useCollectorTracking";
+import { useCollectorContext } from "../../../lib/collector";
+import { eventTime, ghs } from "../../../lib/format";
 import { supabase } from "../../../lib/supabase";
+
+const MAX_PHOTOS = 3;
 
 const nextAction: Partial<Record<RequestStatus, { label: string; next: RequestStatus }>> = {
   assigned: { label: "Confirm pickup", next: "accepted" },
@@ -25,77 +55,149 @@ const nextAction: Partial<Record<RequestStatus, { label: string; next: RequestSt
   on_the_way: { label: "I've arrived", next: "arrived" }
 };
 
+const happyPath: { status: RequestStatus; title: string }[] = [
+  { status: "pending", title: "Requested" },
+  { status: "assigned", title: "Accepted" },
+  { status: "accepted", title: "Confirmed" },
+  { status: "on_the_way", title: "On the way" },
+  { status: "arrived", title: "Arrived" },
+  { status: "picked_up", title: "Picked up" },
+  { status: "awaiting_payment", title: "Payment requested" },
+  { status: "completed", title: "Paid" }
+];
+
+const cancellable: RequestStatus[] = ["assigned", "accepted", "on_the_way", "arrived"];
+const chatOpen: RequestStatus[] = ["assigned", "accepted", "on_the_way", "arrived", "picked_up", "awaiting_payment"];
+
+function getPickupLocation(request: PickupRequest | null): LocationPoint | null {
+  if (!request?.pickup_lat || !request.pickup_lng) return null;
+  return { lat: Number(request.pickup_lat), lng: Number(request.pickup_lng) };
+}
+
+function slotLabel(date: unknown, time: unknown) {
+  if (typeof date !== "string") return null;
+  return `${formatPickupDate(date)}${typeof time === "string" ? ` at ${time}` : ""}`;
+}
+
+function buildTimeline(request: PickupRequest, events: RequestEvent[]): TimelineItem[] {
+  const lastEvent = (kind: RequestEvent["event"]) => [...events].reverse().find((event) => event.event === kind);
+  const rescheduled = lastEvent("rescheduled");
+  const rescheduledTo = rescheduled ? slotLabel(rescheduled.details.to_date, rescheduled.details.to_time) : null;
+
+  if (request.status === "cancelled") {
+    const reached = happyPath.filter((step) => step.status === "pending" || lastEvent(step.status));
+    const cancelled = lastEvent("cancelled");
+    return [
+      ...reached.map<TimelineItem>((step) => ({
+        key: step.status,
+        title: step.title,
+        time: lastEvent(step.status) ? eventTime(lastEvent(step.status)!.created_at) : step.status === "pending" ? eventTime(request.created_at) : null,
+        detail: step.status === "pending" && rescheduledTo ? `Rescheduled to ${rescheduledTo}` : null,
+        state: "done"
+      })),
+      {
+        key: "cancelled",
+        title: "Cancelled",
+        time: cancelled ? eventTime(cancelled.created_at) : null,
+        detail: request.cancel_reason,
+        state: "current"
+      }
+    ];
+  }
+
+  const current = happyPath.findIndex((step) => step.status === request.status);
+  return happyPath.map((step, index) => {
+    const event = lastEvent(step.status);
+    const time = event ? event.created_at : step.status === "pending" ? request.created_at : null;
+    return {
+      key: step.status,
+      title: step.title,
+      time: time ? eventTime(time) : null,
+      detail: step.status === "pending" && rescheduledTo ? `Rescheduled to ${rescheduledTo}` : null,
+      state: index < current || request.status === "completed" ? "done" : index === current ? "current" : "upcoming"
+    };
+  });
+}
+
+function DetailRow({ label, value }: { label: string; value: string }) {
+  return (
+    <View className="flex-row justify-between gap-4 py-2.5">
+      <Text className="text-[15px] text-stone-500 dark:text-stone-400">{label}</Text>
+      <Text className="flex-1 text-right text-[15px] font-medium text-stone-900 dark:text-stone-50">{value}</Text>
+    </View>
+  );
+}
+
 export default function CollectorRequestDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { userId, collector, isAdmin, loaded } = useCollectorContext();
+  const collectorId = collector?.id ?? null;
+  const rate = collector?.per_kg_rate ? Number(collector.per_kg_rate) : null;
+
   const [request, setRequest] = useState<PickupRequest | null>(null);
-  const [collectorId, setCollectorId] = useState<string | null>(null);
-  const [weight, setWeight] = useState("5");
-  const [rate, setRate] = useState("8");
+  const [events, setEvents] = useState<RequestEvent[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [weight, setWeight] = useState("");
+  const [weightError, setWeightError] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [savedPhotoUrls, setSavedPhotoUrls] = useState<string[]>([]);
   const [routePolyline, setRoutePolyline] = useState<string | null>(null);
   const [eta, setEta] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+
   const tracking = useCollectorTracking({
     collectorId,
     requestId: request?.id ?? null,
     status: request?.status ?? "pending"
   });
 
-  useEffect(() => {
-    void supabase
-      .from("collectors")
-      .select("id, per_kg_rate")
-      .single()
-      .then(({ data }) => {
-        if (data?.id) setCollectorId(data.id);
-        if (data?.per_kg_rate) setRate(String(data.per_kg_rate));
-      });
-  }, []);
+  const loadRequest = useCallback(async () => {
+    if (!id) return;
+    const { data, error } = await getRequestById(supabase, id);
+    if (error || !data) setLoadError("This pickup couldn't be loaded. Another collector may have taken it.");
+    else setRequest(data as PickupRequest);
+  }, [id]);
 
   useEffect(() => {
     if (!id) return;
-
-    void getRequestById(supabase, id).then(({ data }) => setRequest(data as PickupRequest | null));
+    setRequest(null);
+    setLoadError(null);
+    void loadRequest();
     const channel = subscribeToRequest(supabase, id, (payload) => {
       const next = payload as { new?: PickupRequest };
       if (next.new) setRequest(next.new);
     });
-
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [id]);
+  }, [id, loadRequest]);
 
-  async function handleAccept() {
-    if (!request || !collectorId) return;
-    setLoading(true);
-    const { error } = await assignCollector(supabase, request.id, collectorId);
-    setLoading(false);
-    if (error) Alert.alert("Accept failed", error.message);
-  }
+  // The history changes with every status move, so reload it then.
+  const status = request?.status;
+  useEffect(() => {
+    if (!id || !status) return;
+    void getRequestEvents(supabase, id).then(({ data }) => setEvents((data ?? []) as RequestEvent[]));
+  }, [id, status]);
 
-  async function handleProgress(next: RequestStatus) {
-    if (!request) return;
-    setLoading(true);
-    const { error } = await updateRequestStatus(supabase, request.id, request.status, next);
-    setLoading(false);
-    if (error) Alert.alert("Update failed", error.message);
-  }
+  const savedPhotoKey = (request?.pickup_photos ?? []).join("|");
+  useEffect(() => {
+    const paths = savedPhotoKey ? savedPhotoKey.split("|") : [];
+    if (paths.length === 0) {
+      setSavedPhotoUrls([]);
+      return;
+    }
+    void getPickupPhotoUrls(supabase, paths).then(setSavedPhotoUrls);
+  }, [savedPhotoKey]);
 
   useEffect(() => {
     const pickupLocation = getPickupLocation(request);
     const collectorLocation = tracking.location;
     if (!pickupLocation || !collectorLocation) return;
-
     const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
     if (!supabaseUrl) return;
 
     void supabase.auth.getSession().then(({ data }) =>
-      getDirections(
-        collectorLocation,
-        pickupLocation,
-        `${supabaseUrl}/functions/v1/optimize-route`,
-        data.session?.access_token
-      )
+      getDirections(collectorLocation, pickupLocation, `${supabaseUrl}/functions/v1/optimize-route`, data.session?.access_token)
         .then((route) => {
           setRoutePolyline(route.polyline);
           setEta(route.etaText);
@@ -107,116 +209,377 @@ export default function CollectorRequestDetailScreen() {
     );
   }, [request, tracking.location]);
 
-  async function handleRecordPickup() {
-    if (!request) return;
-    setLoading(true);
-    const pickup = await recordPickupDetails(supabase, request.id, {
-      weight_kg: Number(weight),
-      per_kg_rate: Number(rate),
-      pickup_photos: [],
-      note: "Pickup recorded by collector"
-    });
-
-    if (!pickup.error) {
-      await markAwaitingPayment(supabase, request.id);
-    }
-
-    setLoading(false);
-    if (pickup.error) Alert.alert("Pickup failed", pickup.error.message);
+  function goBack() {
+    if (router.canGoBack()) router.back();
+    else router.replace("/(tabs)/jobs");
   }
 
-  async function handleCancel() {
+  async function handleAccept() {
+    if (!request || !collectorId) return;
+    setBusy(true);
+    const { data, error } = await assignCollector(supabase, request.id, collectorId);
+    setBusy(false);
+    if (error || !data) Alert.alert("Couldn't accept", "Another collector may have taken this pickup.");
+    else setRequest(data as PickupRequest);
+  }
+
+  async function handleProgress(next: RequestStatus) {
     if (!request) return;
-    const { data: userData } = await supabase.auth.getUser();
-    if (!userData.user) return;
-    const { error } = await cancelRequest(supabase, request.id, "Cancelled by collector", userData.user.id, request.status);
-    if (error) Alert.alert("Cancel failed", error.message);
+    setBusy(true);
+    try {
+      const { data, error } = await updateRequestStatus(supabase, request.id, request.status, next);
+      if (error) Alert.alert("Update failed", error.message);
+      else if (data) setRequest(data as PickupRequest);
+    } catch (error) {
+      Alert.alert("Update failed", error instanceof Error ? error.message : "Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function addPhoto() {
+    if (photos.length >= MAX_PHOTOS) return;
+    const options: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.6 };
+    let result: ImagePicker.ImagePickerResult | null = null;
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (permission.granted) result = await ImagePicker.launchCameraAsync(options);
+    } catch {
+      result = null; // No camera (e.g. simulator): fall back to the library.
+    }
+    if (!result) {
+      try {
+        result = await ImagePicker.launchImageLibraryAsync(options);
+      } catch {
+        Alert.alert("Couldn't add photo", "Allow camera or photo access in Settings and try again.");
+        return;
+      }
+    }
+    const uri = result.canceled ? null : result.assets[0]?.uri;
+    if (uri) setPhotos((current) => [...current, uri].slice(0, MAX_PHOTOS));
+  }
+
+  async function handleRecordPickup() {
+    if (!request || !userId) return;
+    const weightKg = Number(weight.replace(",", "."));
+    if (!Number.isFinite(weightKg) || weightKg <= 0) {
+      setWeightError("Weigh the waste and enter the weight in kg.");
+      return;
+    }
+    setWeightError(null);
+    setBusy(true);
+
+    const paths: string[] = [];
+    let failedUploads = 0;
+    for (const uri of photos) {
+      const { path } = await uploadPickupPhoto(supabase, userId, request.id, uri);
+      if (path) paths.push(path);
+      else failedUploads += 1;
+    }
+
+    const pickup = await recordPickupDetails(supabase, request.id, {
+      weight_kg: weightKg,
+      pickup_photos: paths,
+      note: "Pickup recorded by collector"
+    });
+    if (pickup.error) {
+      setBusy(false);
+      Alert.alert("Pickup not saved", pickup.error.message);
+      return;
+    }
+
+    const payment = await markAwaitingPayment(supabase, request.id);
+    setBusy(false);
+    setPhotos([]);
+    if (payment.error) Alert.alert("Payment request failed", "Pickup saved. Tap Request payment to try again.");
+    else if (payment.data) setRequest(payment.data as PickupRequest);
+    if (failedUploads > 0) Alert.alert("Some photos didn't upload", "The pickup was saved without them.");
+  }
+
+  async function handleRequestPayment() {
+    if (!request) return;
+    setBusy(true);
+    const { data, error } = await markAwaitingPayment(supabase, request.id);
+    setBusy(false);
+    if (error) Alert.alert("Payment request failed", error.message);
+    else if (data) setRequest(data as PickupRequest);
+  }
+
+  function handleCash() {
+    if (!request) return;
+    Alert.alert("Paid in cash?", `Confirm you received ${ghs(request.final_price)} from the resident.`, [
+      { text: "Not yet", style: "cancel" },
+      {
+        text: "Yes, I was paid",
+        onPress: async () => {
+          setBusy(true);
+          const { error } = await confirmCashPayment(supabase, request.id);
+          setBusy(false);
+          if (error) {
+            Alert.alert("Couldn't confirm", error.message);
+            return;
+          }
+          await loadRequest();
+        }
+      }
+    ]);
+  }
+
+  function handleCancel() {
+    if (!request || !userId) return;
+    Alert.alert("Cancel this pickup?", "The resident will be told you can't make it.", [
+      { text: "Keep it", style: "cancel" },
+      {
+        text: "Cancel pickup",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            const { data, error } = await cancelRequest(supabase, request.id, "Cancelled by collector", userId, request.status);
+            if (error) Alert.alert("Couldn't cancel", error.message);
+            else if (data) setRequest(data as PickupRequest);
+          } catch (error) {
+            Alert.alert("Couldn't cancel", error instanceof Error ? error.message : "Please try again.");
+          }
+        }
+      }
+    ]);
   }
 
   if (!request) {
     return (
-      <View className="flex-1 bg-stone-50 px-5 pt-16 dark:bg-slate-950">
-        <Text className="text-stone-600 dark:text-slate-400">Loading request...</Text>
-      </View>
+      <Screen>
+        <ScreenHeader title="Pickup" onBack={goBack} />
+        {loadError ? (
+          <EmptyState icon={PackageSearch} title="Pickup not found" body={loadError} action="Back to jobs" onAction={() => router.replace("/(tabs)/jobs")} />
+        ) : (
+          <SkeletonList />
+        )}
+      </Screen>
     );
   }
 
-  const action = nextAction[request.status];
-  const canCancel = ["pending", "assigned", "accepted", "on_the_way", "arrived"].includes(request.status);
+  const isMine = Boolean(collectorId && request.collector_id === collectorId);
+  const canAccept = request.status === "pending" && Boolean(collector?.is_verified);
+  const canCancel = isMine && cancellable.includes(request.status);
+  const action = isMine ? nextAction[request.status] : undefined;
+  const pickupLocation = getPickupLocation(request);
+  const previewPrice = rate && Number(weight) > 0 ? Number(weight) * rate : null;
+
+  let primary: { label: string; onPress: () => void; icon?: typeof Camera } | null = null;
+  if (canAccept) primary = { label: "Accept pickup", onPress: handleAccept };
+  else if (action) primary = { label: action.label, onPress: () => void handleProgress(action.next) };
+  else if (isMine && request.status === "arrived") primary = { label: "Record pickup", onPress: () => void handleRecordPickup() };
+  else if (isMine && request.status === "picked_up") primary = { label: "Request payment", onPress: () => void handleRequestPayment() };
+  else if (isMine && request.status === "awaiting_payment") primary = { label: "Paid in cash", onPress: handleCash };
+
+  const footer =
+    primary || canCancel ? (
+      <View className="gap-2">
+        {primary ? (
+          <Button size="lg" loading={busy} onPress={primary.onPress}>
+            {primary.label}
+          </Button>
+        ) : null}
+        {canCancel ? (
+          <Button variant="danger" disabled={busy} onPress={handleCancel}>
+            Cancel pickup
+          </Button>
+        ) : null}
+      </View>
+    ) : undefined;
+
+  const priceLine = request.final_price
+    ? ghs(request.final_price)
+    : request.estimated_price
+      ? `About ${ghs(request.estimated_price)}`
+      : "Priced by weight";
 
   return (
-    <ScrollView className="flex-1 bg-stone-50 px-5 pt-16 dark:bg-slate-950" contentContainerClassName="pb-10">
-      <StatusChip status={request.status} />
-      <Text className="mt-4 text-2xl font-bold text-stone-950 dark:text-slate-50">{request.pickup_address}</Text>
-      <Text className="mt-2 text-stone-600 dark:text-slate-400">{request.scheduled_date} at {request.scheduled_time}</Text>
+    <Screen keyboard footer={footer}>
+      <ScreenHeader title="Pickup" onBack={goBack} />
 
-      <View className="mt-6 rounded-xl bg-white p-4 dark:bg-slate-900">
-        <Text className="font-bold text-stone-950 dark:text-slate-50">Pickup details</Text>
-        <Text className="mt-2 text-stone-700 dark:text-slate-300">Status: {requestStatusLabels[request.status]}</Text>
-        <Text className="text-stone-700 dark:text-slate-300">Estimated: GHS {Number(request.estimated_price ?? 0).toFixed(2)}</Text>
-        {request.client_notes ? <Text className="mt-2 text-stone-700 dark:text-slate-300">{request.client_notes}</Text> : null}
-      </View>
+      {/* Status hero */}
+      <Card className="mb-4">
+        <StatusChip status={request.status} />
+        <Text className="mt-3 text-2xl font-bold tracking-tight text-stone-900 dark:text-stone-50">{request.pickup_address}</Text>
+        <Text className="mt-1 text-[15px] text-stone-500 dark:text-stone-400">
+          {`${formatPickupDate(request.scheduled_date)} at ${request.scheduled_time}`}
+        </Text>
+        <Text className="mt-3 text-lg font-semibold text-emerald-700 dark:text-emerald-300">{priceLine}</Text>
+      </Card>
 
-      {getPickupLocation(request) ? (
-        <View className="mt-4">
+      {loaded && !collector ? (
+        <Banner
+          className="mb-4"
+          tone="info"
+          body={isAdmin ? "You're viewing as an admin. Collectors take and run pickups." : "This account isn't linked to a collector."}
+        />
+      ) : null}
+      {collector && !collector.is_verified && request.status === "pending" ? (
+        <Banner className="mb-4" tone="warning" title="Not verified yet" body="Your business must verify you before you can accept pickups." />
+      ) : null}
+
+      {/* Cash payment */}
+      {isMine && request.status === "awaiting_payment" ? (
+        <Card tone="tint" className="mb-4">
+          <Text className="text-[13px] font-medium text-emerald-800 dark:text-emerald-200">Amount due</Text>
+          <Text className="mt-1 text-4xl font-bold tracking-tight text-emerald-900 dark:text-emerald-50">{ghs(request.final_price)}</Text>
+          <Text className="mt-1 text-[13px] text-emerald-800 dark:text-emerald-200">
+            {`${Number(request.weight_kg ?? 0)} kg × ${ghs(request.per_kg_rate)}`}
+          </Text>
+          <Text className="mt-3 text-[13px] leading-5 text-emerald-900 dark:text-emerald-100">
+            Collect cash and tap Paid in cash. If the resident pays in the app instead, the pickup completes by itself.
+          </Text>
+        </Card>
+      ) : null}
+
+      {/* Map */}
+      {pickupLocation ? (
+        <View className="mb-4">
           <LiveTrackingMap
-            pickupLocation={{ ...getPickupLocation(request)!, address: request.pickup_address }}
+            pickupLocation={{ ...pickupLocation, address: request.pickup_address }}
             collectorLocation={tracking.location}
             routePolyline={routePolyline}
             eta={eta}
             status={request.status}
           />
           {tracking.permissionStatus && tracking.permissionStatus !== "granted" ? (
-            <Text className="mt-2 text-sm text-rose-600">Location permission is required for live tracking.</Text>
+            <Text className="mt-2 text-[13px] text-rose-600 dark:text-rose-300">Allow location access for live tracking and directions.</Text>
           ) : null}
         </View>
       ) : (
-        <View className="mt-4 rounded-xl bg-white p-4 dark:bg-slate-900">
-          <Text className="font-semibold text-stone-950 dark:text-slate-50">Map unavailable</Text>
-          <Text className="mt-1 text-sm text-stone-600 dark:text-slate-400">This request needs pickup coordinates before route tracking can render.</Text>
-        </View>
+        <Card className="mb-4" padded={false}>
+          <View className="px-4">
+            <ListRow icon={MapPinOff} iconTone="neutral" title="No map pin" subtitle="Use the address, or call the resident if you can't find it." />
+          </View>
+        </Card>
       )}
 
-      {request.status === "pending" ? (
-        <Button className="mt-6" loading={loading} onPress={handleAccept}>
-          Accept pickup
-        </Button>
+      {/* Resident contact */}
+      {isMine && chatOpen.includes(request.status) ? (
+        <>
+          <SectionHeader title="Resident" />
+          <Card className="mb-4">
+            <ListRow icon={UserRound} title="Resident" subtitle={request.contact_phone ?? "No phone number given"} />
+            <View className="mt-2 flex-row gap-2">
+              {request.contact_phone ? (
+                <View className="flex-1">
+                  <Button variant="secondary" icon={Phone} onPress={() => void Linking.openURL(`tel:${request.contact_phone}`)}>
+                    Call
+                  </Button>
+                </View>
+              ) : null}
+              <View className="flex-1">
+                <Button variant="outline" icon={MessageCircle} onPress={() => router.push(`/(tabs)/requests/${request.id}/chat`)}>
+                  Message
+                </Button>
+              </View>
+            </View>
+          </Card>
+        </>
       ) : null}
 
-      {["assigned", "accepted", "on_the_way", "arrived", "picked_up", "awaiting_payment"].includes(request.status) ? (
-        <Link href={`/(tabs)/requests/${request.id}/chat`} asChild>
-          <Button className="mt-4" variant="secondary">Message client</Button>
-        </Link>
+      {/* Record pickup */}
+      {isMine && request.status === "arrived" ? (
+        <>
+          <SectionHeader title="Record pickup" />
+          <Card className="mb-4 gap-4">
+            <Input
+              label="Weight (kg)"
+              keyboardType="decimal-pad"
+              placeholder="e.g. 12.5"
+              value={weight}
+              onChangeText={setWeight}
+              hint={`${rate ? `${ghs(rate)} per kg` : "Rate set by your business"}${previewPrice ? ` · about ${ghs(previewPrice)}` : ""}`}
+              {...(weightError ? { error: weightError } : {})}
+            />
+            <View>
+              <Text className="mb-2 text-[13px] font-medium text-stone-700 dark:text-stone-300">
+                {`Proof photos (${photos.length}/${MAX_PHOTOS}, optional)`}
+              </Text>
+              <View className="flex-row flex-wrap gap-3">
+                {photos.map((uri) => (
+                  <View key={uri} className="h-20 w-20 overflow-hidden rounded-2xl">
+                    <Image source={{ uri }} className="h-full w-full" />
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Remove photo"
+                      hitSlop={8}
+                      onPress={() => setPhotos((current) => current.filter((item) => item !== uri))}
+                      className="absolute right-1 top-1 h-6 w-6 items-center justify-center rounded-full bg-black/60"
+                    >
+                      <X size={14} color={colors.white} />
+                    </Pressable>
+                  </View>
+                ))}
+                {photos.length < MAX_PHOTOS ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Add photo"
+                    onPress={() => void addPhoto()}
+                    className="h-20 w-20 items-center justify-center gap-1 rounded-2xl border border-dashed border-stone-300 bg-stone-50 active:opacity-70 dark:border-stone-700 dark:bg-stone-800"
+                  >
+                    <Camera size={22} color={colors.brand} />
+                    <Text className="text-xs font-medium text-emerald-700 dark:text-emerald-300">Add</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              <Text className="mt-2 text-xs text-stone-400 dark:text-stone-500">A photo of the collected bags helps settle any questions later.</Text>
+            </View>
+          </Card>
+        </>
       ) : null}
 
-      {action ? (
-        <Button className="mt-6" loading={loading} onPress={() => handleProgress(action.next)}>
-          {action.label}
-        </Button>
+      {/* Saved proof photos */}
+      {savedPhotoUrls.length > 0 ? (
+        <>
+          <SectionHeader title="Proof of pickup" />
+          <Card className="mb-4">
+            <View className="flex-row flex-wrap gap-3">
+              {savedPhotoUrls.map((url) => (
+                <Image key={url} source={{ uri: url }} className="h-24 w-24 rounded-2xl bg-stone-100 dark:bg-stone-800" />
+              ))}
+            </View>
+          </Card>
+        </>
       ) : null}
 
-      {request.status === "arrived" ? (
-        <View className="mt-6 gap-4 rounded-xl bg-white p-4 dark:bg-slate-900">
-          <Text className="font-bold text-stone-950 dark:text-slate-50">Record pickup</Text>
-          <Input label="Weight kg" keyboardType="numeric" value={weight} onChangeText={setWeight} />
-          <Input label="Per kg rate" keyboardType="numeric" value={rate} onChangeText={setRate} />
-          <Button loading={loading} onPress={handleRecordPickup}>Record details</Button>
-        </View>
-      ) : null}
+      {/* Timeline */}
+      <SectionHeader title="Progress" />
+      <Card className="mb-4">
+        <Timeline items={buildTimeline(request, events)} />
+      </Card>
 
-      {canCancel ? (
-        <Button className="mt-4" variant="danger" onPress={handleCancel}>
-          Cancel pickup
-        </Button>
-      ) : null}
-    </ScrollView>
+      {/* Details */}
+      <SectionHeader title="Details" />
+      <Card className="mb-4">
+        <DetailRow label="Waste" value={request.waste_types.map((type) => wasteTypeLabels[type]).join(", ") || "Not given"} />
+        <Divider />
+        <DetailRow label="Bin" value={request.bin_size ? `${binSizeDetails[request.bin_size].label} (${binSizeDetails[request.bin_size].litres} L)` : "Not given"} />
+        <Divider />
+        <DetailRow label="Estimate" value={request.estimated_price ? ghs(request.estimated_price) : "None"} />
+        {request.final_price ? (
+          <>
+            <Divider />
+            <DetailRow label="Final" value={`${ghs(request.final_price)} · ${Number(request.weight_kg ?? 0)} kg`} />
+          </>
+        ) : null}
+        {request.digital_address ? (
+          <>
+            <Divider />
+            <DetailRow label="GhanaPost GPS" value={request.digital_address} />
+          </>
+        ) : null}
+        {request.client_notes ? (
+          <>
+            <Divider />
+            <View className="py-2.5">
+              <Text className="text-[15px] text-stone-500 dark:text-stone-400">Notes from resident</Text>
+              <Text className="mt-1 text-[15px] leading-6 text-stone-900 dark:text-stone-50">{request.client_notes}</Text>
+            </View>
+          </>
+        ) : null}
+      </Card>
+    </Screen>
   );
-}
-
-function getPickupLocation(request: PickupRequest | null): LocationPoint | null {
-  if (!request?.pickup_lat || !request.pickup_lng) return null;
-  return {
-    lat: Number(request.pickup_lat),
-    lng: Number(request.pickup_lng)
-  };
 }

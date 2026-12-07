@@ -48,12 +48,19 @@ export interface PickupRequest {
   final_price: number | null;
   currency: string;
   pickup_address: string;
+  contact_phone: string | null;
   pickup_lat: number | null;
   pickup_lng: number | null;
   scheduled_date: string;
   scheduled_time: string;
   status: RequestStatus;
+  weight_kg: number | null;
+  per_kg_rate: number | null;
   client_notes: string | null;
+  cancel_reason: string | null;
+  digital_address?: string | null;
+  pickup_photos?: string[] | null;
+  completed_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -122,5 +129,25 @@ export interface Notification {
   data: Record<string, unknown>;
   is_read: boolean;
   read_at: string | null;
+  created_at: string;
+}
+
+export interface AssignedCollector {
+  full_name: string;
+  phone: string | null;
+  avatar_url: string | null;
+  avg_rating: number | null;
+  total_completed: number | null;
+  vehicle_info: Record<string, unknown> | null;
+}
+
+export type RequestEventKind = RequestStatus | "rescheduled";
+
+export interface RequestEvent {
+  id: string;
+  request_id: string;
+  event: RequestEventKind;
+  actor_id: string | null;
+  details: Record<string, unknown>;
   created_at: string;
 }

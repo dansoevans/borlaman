@@ -36,6 +36,16 @@ export const allowedRequestTransitions: Record<RequestStatus, RequestStatus[]> =
   cancelled: []
 };
 
+/** Statuses in which a request belongs to a collector's current jobs. */
+export const activeJobStatuses = [
+  "assigned",
+  "accepted",
+  "on_the_way",
+  "arrived",
+  "picked_up",
+  "awaiting_payment"
+] as const satisfies readonly RequestStatus[];
+
 export function canTransitionRequest(from: RequestStatus, to: RequestStatus) {
   return allowedRequestTransitions[from].includes(to);
 }

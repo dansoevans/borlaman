@@ -1,13 +1,17 @@
-import { getRequestById, submitRating, type PickupRequest } from "@borlaman/shared";
-import { Button, Input } from "@borlaman/ui";
+import { getRequestById, getRequestCollector, submitRating, type AssignedCollector, type PickupRequest } from "@borlaman/shared";
+import { Avatar, Body, Button, Caption, Card, Heading, Input, Screen, ScreenHeader } from "@borlaman/ui";
 import { router, useLocalSearchParams } from "expo-router";
+import { Star } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { Alert, Pressable, Text, View } from "react-native";
 import { supabase } from "../../../../../lib/supabase";
 
+const ratingWords = ["", "Poor", "Fair", "Good", "Very good", "Excellent"];
+
 export default function RatePickupScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [request, setRequest] = useState<PickupRequest | null>(null);
+  const [collector, setCollector] = useState<AssignedCollector | null>(null);
   const [rating, setRating] = useState(5);
   const [review, setReview] = useState("");
   const [loading, setLoading] = useState(false);
@@ -15,47 +19,88 @@ export default function RatePickupScreen() {
   useEffect(() => {
     if (!id) return;
     void getRequestById(supabase, id).then(({ data }) => setRequest(data as PickupRequest | null));
+    void getRequestCollector(supabase, id).then(({ data }) => setCollector(data));
   }, [id]);
+
+  function goBack() {
+    if (router.canGoBack()) router.back();
+    else if (id) router.replace(`/(tabs)/requests/${id}`);
+    else router.replace("/(tabs)/history");
+  }
 
   async function handleSubmit() {
     const { data: userData } = await supabase.auth.getUser();
-    if (!request?.collector_id || !userData.user) return;
-
-    setLoading(true);
-    const { error } = await submitRating(supabase, {
-      request_id: request.id,
-      from_user_id: userData.user.id,
-      to_collector_id: request.collector_id,
-      rating,
-      review
-    });
-    setLoading(false);
-
-    if (error) {
-      Alert.alert("Rating failed", error.message);
+    if (!request?.collector_id || !userData.user) {
+      Alert.alert("Can't rate yet", "This pickup has no collector to rate.");
       return;
     }
 
-    router.back();
+    setLoading(true);
+    try {
+      const { error } = await submitRating(supabase, {
+        request_id: request.id,
+        from_user_id: userData.user.id,
+        to_collector_id: request.collector_id,
+        rating,
+        review: review.trim()
+      });
+      if (error) {
+        Alert.alert("Rating not saved", error.code === "23505" ? "You've already rated this pickup." : error.message);
+        return;
+      }
+      Alert.alert("Thanks!", "Your rating helps keep pickups reliable.");
+      goBack();
+    } catch (error) {
+      Alert.alert("Rating not saved", error instanceof Error ? error.message : "Please try again.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
-    <View className="flex-1 bg-stone-50 px-5 pt-16 dark:bg-slate-950">
-      <Text className="text-2xl font-bold text-stone-950 dark:text-slate-50">Rate pickup</Text>
-      <View className="mt-6 rounded-xl bg-white p-4 dark:bg-slate-900">
-        <Text className="font-semibold text-stone-950 dark:text-slate-50">How was the service?</Text>
-        <View className="mt-4 flex-row gap-2">
+    <Screen
+      keyboard
+      footer={
+        <Button size="lg" loading={loading} disabled={!request} onPress={handleSubmit}>
+          Submit rating
+        </Button>
+      }
+    >
+      <ScreenHeader title="Rate pickup" onBack={goBack} />
+
+      <Card className="mb-4 items-center py-7">
+        <Avatar name={collector?.full_name ?? "Collector"} uri={collector?.avatar_url ?? null} size={72} />
+        <Heading className="mt-3">{collector?.full_name ?? "Your collector"}</Heading>
+        <Caption className="mt-0.5">How was your pickup?</Caption>
+        <View className="mt-5 flex-row gap-2">
           {[1, 2, 3, 4, 5].map((value) => (
-            <Pressable key={value} onPress={() => setRating(value)} className={`h-12 w-12 items-center justify-center rounded-full ${rating >= value ? "bg-emerald-600" : "bg-stone-200"}`}>
-              <Text className={`text-lg font-bold ${rating >= value ? "text-white" : "text-stone-700"}`}>{value}</Text>
+            <Pressable
+              key={value}
+              accessibilityRole="button"
+              accessibilityLabel={`${value} star${value > 1 ? "s" : ""}`}
+              onPress={() => setRating(value)}
+              hitSlop={6}
+            >
+              <Star size={40} color="#D97706" fill={rating >= value ? "#F59E0B" : "transparent"} />
             </Pressable>
           ))}
         </View>
-        <Input className="mt-4" label="Review" multiline numberOfLines={5} value={review} onChangeText={setReview} />
-      </View>
-      <Button className="mt-6" loading={loading} onPress={handleSubmit}>
-        Submit rating
-      </Button>
-    </View>
+        <Text className="mt-3 text-base font-semibold text-amber-700 dark:text-amber-300">{ratingWords[rating]}</Text>
+      </Card>
+
+      <Card>
+        <Input
+          label="Comments (optional)"
+          placeholder="On time, friendly, careful with bins…"
+          multiline
+          numberOfLines={4}
+          className="min-h-24 py-3"
+          textAlignVertical="top"
+          value={review}
+          onChangeText={setReview}
+        />
+        <Body className="mt-3 text-sm text-stone-500">Ratings are shared with the collector's business to keep service reliable.</Body>
+      </Card>
+    </Screen>
   );
 }

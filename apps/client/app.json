@@ -6,12 +6,16 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.borlaman.client",
       "config": {
         "googleMapsApiKey": "${EXPO_PUBLIC_GOOGLE_MAPS_API_KEY}"
+      },
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Borlaman uses your location to fill in your pickup address so the collector can find you.",
+        "NSCameraUsageDescription": "Borlaman uses the camera to photograph pickups.",
+        "NSPhotoLibraryUsageDescription": "Borlaman uses your photos to attach pickup pictures."
       }
     },
     "android": {
@@ -22,7 +26,24 @@
         }
       }
     },
-    "plugins": ["expo-router", "expo-secure-store"],
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-notifications",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Borlaman uses your location to fill in your pickup address so the collector can find you."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Borlaman uses your photos to attach pickup pictures.",
+          "cameraPermission": "Borlaman uses the camera to photograph pickups."
+        }
+      ]
+    ],
     "experiments": {
       "typedRoutes": true
     }

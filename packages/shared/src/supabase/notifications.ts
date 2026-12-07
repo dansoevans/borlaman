@@ -47,3 +47,14 @@ export function subscribeToNotifications(
     )
     .subscribe();
 }
+
+/** How many of the user's notifications are still unread. */
+export async function getUnreadNotificationCount(supabase: SupabaseClient, userId: string) {
+  const { count, error } = await supabase
+    .from("notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("is_read", false);
+
+  return { count: count ?? 0, error };
+}
