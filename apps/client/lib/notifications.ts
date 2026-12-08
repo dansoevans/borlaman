@@ -1,4 +1,4 @@
-import { getUnreadNotificationCount, type Notification as AppNotification } from "@borlaman/shared";
+import { getUnreadNotificationCount, type Notification as AppNotification, channelName } from "@borlaman/shared";
 import * as Notifications from "expo-notifications";
 import { useEffect, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
@@ -44,7 +44,7 @@ export function useLiveNotifications(userId: string | null) {
     void refreshUnreadCount(userId);
 
     const channel = supabase
-      .channel(`live-notifications:${userId}`)
+      .channel(channelName(`live-notifications:${userId}`))
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },

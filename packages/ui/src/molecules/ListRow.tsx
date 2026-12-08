@@ -1,7 +1,8 @@
 import { clsx } from "clsx";
 import { ChevronRight } from "lucide-react-native";
 import type { ComponentType, ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { PressableScale } from "../motion";
 import { colors } from "../tokens";
 
 /** A row with an icon tile, title, optional subtitle and a trailing value or chevron. */
@@ -62,9 +63,9 @@ export function ListRow({
 
   const classes = clsx("flex-row items-center gap-3 py-3", className);
   return onPress ? (
-    <Pressable accessibilityRole="button" onPress={onPress} className={clsx(classes, "active:opacity-60")}>
+    <PressableScale accessibilityRole="button" onPress={onPress} scaleTo={0.98} haptics="selection" className={classes}>
       {content}
-    </Pressable>
+    </PressableScale>
   ) : (
     <View className={classes}>{content}</View>
   );

@@ -1,5 +1,6 @@
 import { clsx } from "clsx";
 import type { ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "../tokens";
@@ -29,6 +30,12 @@ export function Screen({
 }) {
   const insets = useSafeAreaInsets();
   const top = insets.top + 12;
+  // Screens reload on focus and on realtime events too. Only a pull shows the
+  // spinner, so background reloads never shove the page down.
+  const [pulled, setPulled] = useState(false);
+  useEffect(() => {
+    if (!refreshing) setPulled(false);
+  }, [refreshing]);
 
   const body = scroll ? (
     <ScrollView
@@ -38,7 +45,16 @@ export function Screen({
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
       refreshControl={
-        onRefresh ? <RefreshControl refreshing={Boolean(refreshing)} onRefresh={onRefresh} tintColor={colors.brand} /> : undefined
+        onRefresh ? (
+          <RefreshControl
+            refreshing={pulled && Boolean(refreshing)}
+            onRefresh={() => {
+              setPulled(true);
+              onRefresh();
+            }}
+            tintColor={colors.brand}
+          />
+        ) : undefined
       }
     >
       {children}

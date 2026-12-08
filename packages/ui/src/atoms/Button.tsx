@@ -1,13 +1,13 @@
 import { clsx } from "clsx";
-import * as Haptics from "expo-haptics";
 import type { ComponentType, ReactNode } from "react";
-import { ActivityIndicator, Pressable, Text, View, type GestureResponderEvent, type PressableProps } from "react-native";
+import { ActivityIndicator, Text, View, type GestureResponderEvent, type PressableProps } from "react-native";
+import { haptic, PressableScale } from "../motion";
 import { colors } from "../tokens";
 
 type ButtonVariant = "primary" | "secondary" | "outline" | "ghost" | "danger" | "inverse";
 type ButtonSize = "md" | "lg" | "sm";
 
-export interface ButtonProps extends PressableProps {
+export interface ButtonProps extends Omit<PressableProps, "style"> {
   children: ReactNode;
   variant?: ButtonVariant | undefined;
   size?: ButtonSize | undefined;
@@ -65,12 +65,12 @@ export function Button({
   const s = sizes[size];
 
   function handlePress(event: GestureResponderEvent) {
-    void Haptics.selectionAsync().catch(() => undefined);
+    haptic(variant === "primary" ? "light" : "selection");
     onPress?.(event);
   }
 
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityState={{ disabled: Boolean(inactive), busy: loading }}
       disabled={inactive}
@@ -89,6 +89,6 @@ export function Button({
         <View>{children}</View>
       )}
       {IconRight && !loading ? <IconRight size={s.icon} color={iconColor[variant]} /> : null}
-    </Pressable>
+    </PressableScale>
   );
 }

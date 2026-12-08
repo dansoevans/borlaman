@@ -49,3 +49,20 @@ export const activeJobStatuses = [
 export function canTransitionRequest(from: RequestStatus, to: RequestStatus) {
   return allowedRequestTransitions[from].includes(to);
 }
+
+const progressOrder: readonly RequestStatus[] = [
+  "pending",
+  "assigned",
+  "accepted",
+  "on_the_way",
+  "arrived",
+  "picked_up",
+  "awaiting_payment",
+  "completed"
+];
+
+/** How far along a pickup is, 0–1, for progress bars. Cancelled is 0. */
+export function requestProgress(status: RequestStatus): number {
+  const index = progressOrder.indexOf(status);
+  return index < 0 ? 0 : (index + 1) / progressOrder.length;
+}

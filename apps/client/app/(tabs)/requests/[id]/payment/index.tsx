@@ -127,7 +127,7 @@ export default function PaymentScreen() {
       </Card>
 
       {paid ? (
-        <Banner tone="success" title="Paid" body="This pickup is paid and complete. Thank you!" />
+        <Banner tone="success" title="Paid" body="Thank you!" />
       ) : (
         <>
           <SectionHeader title="How would you like to pay?" />
@@ -157,7 +157,7 @@ export default function PaymentScreen() {
             <Banner
               tone="info"
               title="Paying in cash"
-              body={`Give ${formatGhs(amount)} to your collector. Once they confirm it, this pickup is marked complete.`}
+              body={`Give ${formatGhs(amount)} to your collector. It completes once they confirm.`}
             />
           )}
           <View className="mt-6 flex-row items-center justify-center gap-1.5">

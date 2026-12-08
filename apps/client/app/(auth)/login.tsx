@@ -35,7 +35,7 @@ export default function LoginScreen() {
   return (
     <AuthShell
       title="Clean streets start at your door"
-      subtitle="Book waste pickups, follow your collector live and pay with mobile money or cash."
+      subtitle="Book pickups, track your collector live, pay by MoMo or cash."
       footer={<Caption className="text-center">By continuing you agree to receive SMS codes for sign-in.</Caption>}
     >
       <Input
@@ -45,7 +45,7 @@ export default function LoginScreen() {
         autoComplete="tel"
         textContentType="telephoneNumber"
         icon={Phone}
-        hint="Numbers without a country code are treated as Ghana (+233)."
+        hint="Ghana (+233) unless you add a country code."
         value={phone}
         onChangeText={setPhone}
         onSubmitEditing={handleSendCode}

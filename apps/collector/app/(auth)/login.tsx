@@ -29,7 +29,7 @@ export default function CollectorLoginScreen() {
     <AuthShell
       eyebrow="Borlaman Collector"
       title="Welcome back"
-      subtitle="Sign in to see pickups near you and manage your jobs."
+      subtitle="See pickups near you and run your jobs."
       footer={
         <View className="flex-row justify-center gap-1">
           <Caption>New collector?</Caption>

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendMessageSchema, type SendMessageInput } from "../schemas/message";
 import type { ChatMessage } from "../types/domain";
+import { channelName } from "./channelName";
 
 export function getMessages(supabase: SupabaseClient, requestId: string) {
   return supabase
@@ -26,7 +27,7 @@ export function subscribeToMessages(
   callback: (message: ChatMessage) => void
 ) {
   return supabase
-    .channel(`messages:${requestId}`)
+    .channel(channelName(`messages:${requestId}`))
     .on(
       "postgres_changes",
       {

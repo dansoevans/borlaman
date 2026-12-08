@@ -1,7 +1,7 @@
 import { clsx } from "clsx";
-import * as Haptics from "expo-haptics";
 import type { ComponentType } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { haptic, PressableScale } from "../motion";
 import { colors } from "../tokens";
 
 /** Selectable pill used for filters, waste types, days and time slots. */
@@ -23,12 +23,13 @@ export function Chip({
   className?: string | undefined;
 }) {
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
+      scaleTo={0.95}
       accessibilityState={{ selected, disabled }}
       disabled={disabled}
       onPress={() => {
-        void Haptics.selectionAsync().catch(() => undefined);
+        haptic("selection");
         onPress?.();
       }}
       className={clsx(
@@ -55,6 +56,6 @@ export function Chip({
           <Text className={clsx("text-xs", selected ? "text-emerald-100" : "text-stone-500 dark:text-stone-400")}>{sublabel}</Text>
         ) : null}
       </View>
-    </Pressable>
+    </PressableScale>
   );
 }

@@ -1,7 +1,7 @@
 import { getCollectorJobs, localDateString, subscribeToCollectorJobs, type PickupRequest } from "@borlaman/shared";
-import { Button, EmptyState, RequestCard, Screen, ScreenHeader, SegmentedControl, SkeletonList } from "@borlaman/ui";
+import { Appear, Button, EmptyState, RequestCard, Screen, ScreenHeader, SegmentedControl, SkeletonList } from "@borlaman/ui";
 import { router, useFocusEffect } from "expo-router";
-import { ClipboardList, Phone, UsersRound } from "lucide-react-native";
+import { ClipboardList, Navigation, Phone, UsersRound } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Linking, View } from "react-native";
 import { loadCollectorContext, type CollectorContext } from "../../lib/collector";
@@ -76,23 +76,47 @@ export default function CollectorJobsScreen() {
         <EmptyState
           icon={ClipboardList}
           title={filter === "today" ? "Nothing due today" : filter === "upcoming" ? "No upcoming jobs" : "No active jobs"}
-          body="Accept a request and it shows up here."
+          body="Accepted pickups land here."
           action="Browse requests"
           onAction={() => router.push("/(tabs)/feed")}
         />
       );
     }
     return (
-      <View className="gap-4">
-        {visible.map((job) => (
-          <View key={job.id} className="gap-2">
-            <RequestCard request={job} onPress={() => router.push(`/(tabs)/requests/${job.id}`)} />
-            {job.contact_phone ? (
-              <Button size="sm" variant="outline" icon={Phone} onPress={() => void Linking.openURL(`tel:${job.contact_phone}`)}>
-                {`Call ${job.contact_phone}`}
-              </Button>
-            ) : null}
-          </View>
+      <View className="gap-3">
+        {visible.map((job, index) => (
+          <Appear key={job.id} index={index}>
+            <RequestCard
+              request={job}
+              onPress={() => router.push(`/(tabs)/requests/${job.id}`)}
+              footer={
+                job.contact_phone || job.pickup_lat != null ? (
+                  <View className="mt-3 flex-row gap-2">
+                    {job.contact_phone ? (
+                      <Button className="flex-1" size="sm" variant="outline" icon={Phone} onPress={() => void Linking.openURL(`tel:${job.contact_phone}`)}>
+                        Call
+                      </Button>
+                    ) : null}
+                    {job.pickup_lat != null && job.pickup_lng != null ? (
+                      <Button
+                        className="flex-1"
+                        size="sm"
+                        variant="secondary"
+                        icon={Navigation}
+                        onPress={() =>
+                          void Linking.openURL(
+                            `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${job.pickup_lat},${job.pickup_lng}`
+                          )
+                        }
+                      >
+                        Directions
+                      </Button>
+                    ) : null}
+                  </View>
+                ) : null
+              }
+            />
+          </Appear>
         ))}
       </View>
     );
@@ -100,7 +124,7 @@ export default function CollectorJobsScreen() {
 
   return (
     <Screen refreshing={refreshing} onRefresh={loadJobs}>
-      <ScreenHeader title="My jobs" subtitle="Pickups you've accepted, soonest first" />
+      <ScreenHeader title="Jobs" />
       {context?.collector ? (
         <SegmentedControl<Filter>
           className="mb-5"

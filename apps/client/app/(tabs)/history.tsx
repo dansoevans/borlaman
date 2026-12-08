@@ -1,5 +1,14 @@
 import { getClientRequests, type PickupRequest } from "@borlaman/shared";
-import { Button, EmptyState, RequestCard, Screen, ScreenHeader, SegmentedControl, SkeletonList } from "@borlaman/ui";
+import {
+  Appear,
+  Button,
+  EmptyState,
+  RequestCard,
+  Screen,
+  ScreenHeader,
+  SegmentedControl,
+  SkeletonList,
+} from "@borlaman/ui";
 import { router, useFocusEffect } from "expo-router";
 import { CalendarPlus, ClipboardList, Plus } from "lucide-react-native";
 import { useCallback, useMemo, useState } from "react";
@@ -9,10 +18,22 @@ import { supabase } from "../../lib/supabase";
 type Filter = "active" | "completed" | "cancelled" | "all";
 
 const emptyCopy: Record<Filter, { title: string; body: string }> = {
-  active: { title: "No upcoming pickups", body: "Book a pickup and you can follow it here." },
-  completed: { title: "No completed pickups", body: "Finished pickups and receipts show here." },
-  cancelled: { title: "Nothing cancelled", body: "Pickups you cancel show here." },
-  all: { title: "No pickups yet", body: "Book your first pickup to get started." }
+  active: {
+    title: "No upcoming pickups",
+    body: "Book a pickup and you can follow it here.",
+  },
+  completed: {
+    title: "No completed pickups",
+    body: "Finished pickups and receipts show here.",
+  },
+  cancelled: {
+    title: "Nothing cancelled",
+    body: "Pickups you cancel show here.",
+  },
+  all: {
+    title: "No pickups yet",
+    body: "Book your first pickup to get started.",
+  },
 };
 
 export default function HistoryScreen() {
@@ -24,7 +45,13 @@ export default function HistoryScreen() {
   const load = useCallback(async () => {
     const { data } = await supabase.auth.getUser();
     if (!data.user) return;
-    const { data: rows } = await getClientRequests(supabase, data.user.id, {}, 0, 200);
+    const { data: rows } = await getClientRequests(
+      supabase,
+      data.user.id,
+      {},
+      0,
+      200,
+    );
     setRequests((rows ?? []) as PickupRequest[]);
     setLoaded(true);
   }, []);
@@ -32,7 +59,7 @@ export default function HistoryScreen() {
   useFocusEffect(
     useCallback(() => {
       void load();
-    }, [load])
+    }, [load]),
   );
 
   async function refresh() {
@@ -42,12 +69,15 @@ export default function HistoryScreen() {
   }
 
   const groups = useMemo(() => {
-    const active = requests.filter((request) => request.status !== "completed" && request.status !== "cancelled");
+    const active = requests.filter(
+      (request) =>
+        request.status !== "completed" && request.status !== "cancelled",
+    );
     return {
       active,
       completed: requests.filter((request) => request.status === "completed"),
       cancelled: requests.filter((request) => request.status === "cancelled"),
-      all: requests
+      all: requests,
     } satisfies Record<Filter, PickupRequest[]>;
   }, [requests]);
 
@@ -57,8 +87,15 @@ export default function HistoryScreen() {
     <Screen refreshing={refreshing} onRefresh={refresh}>
       <ScreenHeader
         title="Pickups"
-        subtitle="Everything you've booked"
-        right={<Button size="sm" icon={Plus} onPress={() => router.push("/(tabs)/new-request")}>New</Button>}
+        right={
+          <Button
+            size="sm"
+            icon={Plus}
+            onPress={() => router.push("/(tabs)/new-request")}
+          >
+            New
+          </Button>
+        }
       />
       <SegmentedControl<Filter>
         className="mb-5"
@@ -68,7 +105,7 @@ export default function HistoryScreen() {
           { value: "active", label: "Active", count: groups.active.length },
           { value: "completed", label: "Completed" },
           { value: "cancelled", label: "Cancelled" },
-          { value: "all", label: "All" }
+          { value: "all", label: "All" },
         ]}
       />
       {!loaded ? (
@@ -79,13 +116,21 @@ export default function HistoryScreen() {
           title={emptyCopy[filter].title}
           body={emptyCopy[filter].body}
           {...(filter === "active" || filter === "all"
-            ? { action: "Book a pickup", onAction: () => router.push("/(tabs)/new-request") }
+            ? {
+                action: "Book a pickup",
+                onAction: () => router.push("/(tabs)/new-request"),
+              }
             : {})}
         />
       ) : (
         <View className="gap-3">
-          {visible.map((request) => (
-            <RequestCard key={request.id} request={request} onPress={() => router.push(`/(tabs)/requests/${request.id}`)} />
+          {visible.map((request, index) => (
+            <Appear key={request.id} index={index}>
+              <RequestCard
+                request={request}
+                onPress={() => router.push(`/(tabs)/requests/${request.id}`)}
+              />
+            </Appear>
           ))}
         </View>
       )}

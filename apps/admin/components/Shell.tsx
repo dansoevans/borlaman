@@ -1,6 +1,6 @@
 "use client";
 
-import { BadgeCent, Home, LayoutDashboard, LogOut, Recycle, Settings, ShieldCheck, Truck, UsersRound } from "lucide-react";
+import { BadgeCent, Home, LayoutDashboard, LogOut, MapIcon, Recycle, Settings, ShieldCheck, Truck, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -11,6 +11,7 @@ import { Avatar } from "./ui";
 const nav = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
   { href: "/requests", label: "Pickups", icon: Truck },
+  { href: "/map", label: "Live map", icon: MapIcon },
   { href: "/collectors", label: "Collectors", icon: UsersRound },
   { href: "/residents", label: "Residents", icon: Home },
   { href: "/payments", label: "Payments", icon: BadgeCent },

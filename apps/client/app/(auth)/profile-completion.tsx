@@ -57,7 +57,7 @@ export default function ProfileCompletionScreen() {
   return (
     <AuthShell
       title="Almost there"
-      subtitle="Tell us who you are and where to collect. You can change this later."
+      subtitle="Who you are and where to collect. You can edit this later."
       footer={
         <Pressable
           accessibilityRole="button"

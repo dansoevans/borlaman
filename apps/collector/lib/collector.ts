@@ -11,6 +11,7 @@ export interface CollectorRow {
   per_kg_rate: number | null;
   total_completed: number | null;
   total_earnings: number | null;
+  status: "online" | "offline" | "on_job" | null;
 }
 
 export interface CollectorContext {
@@ -33,7 +34,7 @@ export async function loadCollectorContext(): Promise<CollectorContext> {
     getProfile(supabase, user.id),
     supabase
       .from("collectors")
-      .select("id, business_id, is_verified, avg_rating, per_kg_rate, total_completed, total_earnings")
+      .select("id, business_id, is_verified, avg_rating, per_kg_rate, total_completed, total_earnings, status")
       .eq("user_id", user.id)
       .maybeSingle()
   ]);
@@ -46,6 +47,11 @@ export async function loadCollectorContext(): Promise<CollectorContext> {
     isAdmin: typedProfile?.role === "business_admin" || typedProfile?.role === "super_admin",
     loaded: true
   };
+}
+
+/** Goes online (ready for jobs) or offline. "on_job" is left alone unless going offline. */
+export async function setCollectorOnline(collectorId: string, online: boolean) {
+  return supabase.from("collectors").update({ status: online ? "online" : "offline" }).eq("id", collectorId);
 }
 
 /** Reloads the context whenever the screen comes into focus. */

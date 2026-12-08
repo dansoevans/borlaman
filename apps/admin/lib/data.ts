@@ -1,4 +1,4 @@
-import type { RequestStatus } from "@borlaman/shared";
+import type { LocationPoint, RequestStatus } from "@borlaman/shared";
 import { supabase } from "./supabase";
 
 export interface RequestRow {
@@ -91,16 +91,56 @@ export async function fetchPeople(ids: Array<string | null | undefined>) {
   return new Map(((data ?? []) as Person[]).map((person) => [person.id, person]));
 }
 
-export async function fetchCollectors(businessId: string) {
+const collectorColumns =
+  "id, user_id, is_verified, per_kg_rate, avg_rating, total_completed, total_earnings, status, service_areas, license_number, vehicle_info, created_at";
+
+async function selectCollectors<Row extends Omit<CollectorRow, "person">>(businessId: string, columns: string) {
   const { data, error } = await supabase
     .from("collectors")
-    .select("id, user_id, is_verified, per_kg_rate, avg_rating, total_completed, total_earnings, status, service_areas, license_number, vehicle_info, created_at")
+    .select(columns)
     .eq("business_id", businessId)
     .order("created_at", { ascending: false });
   if (error) throw error;
-  const rows = (data ?? []) as Omit<CollectorRow, "person">[];
+  const rows = (data ?? []) as unknown as Row[];
   const people = await fetchPeople(rows.map((row) => row.user_id));
   return rows.map((row) => ({ ...row, person: people.get(row.user_id) ?? null }));
+}
+
+export function fetchCollectors(businessId: string): Promise<CollectorRow[]> {
+  return selectCollectors<Omit<CollectorRow, "person">>(businessId, collectorColumns);
+}
+
+/** A collector with the last position their app reported. */
+export interface LiveCollector extends CollectorRow {
+  current_location: LocationPoint | null;
+}
+
+export function fetchLiveCollectors(businessId: string): Promise<LiveCollector[]> {
+  return selectCollectors<Omit<LiveCollector, "person">>(businessId, `${collectorColumns}, current_location`);
+}
+
+/** A pickup with its map position; older bookings may have none. */
+export interface MapRequest extends RequestRow {
+  pickup_lat: number | null;
+  pickup_lng: number | null;
+}
+
+/** Pickups that are neither completed nor cancelled, for the live map. */
+export async function fetchOpenRequests(businessId: string) {
+  const { data, error } = await supabase
+    .from("requests")
+    .select(`${requestColumns}, pickup_lat, pickup_lng`)
+    .eq("business_id", businessId)
+    .not("status", "in", "(completed,cancelled)")
+    .order("scheduled_date", { ascending: true })
+    .limit(1000);
+  if (error) throw error;
+  const coordinate = (value: unknown) => (value === null || value === undefined || value === "" ? null : Number(value));
+  return ((data ?? []) as unknown as MapRequest[]).map((row) => ({
+    ...row,
+    pickup_lat: coordinate(row.pickup_lat),
+    pickup_lng: coordinate(row.pickup_lng)
+  }));
 }
 
 export async function fetchTransactions(businessId: string) {

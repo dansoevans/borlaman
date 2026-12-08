@@ -1,10 +1,10 @@
-import { colors } from "@borlaman/ui";
+import { TabBar, colors, type TabBarProps } from "@borlaman/ui";
 import { Tabs } from "expo-router";
 import { Bell, History, House, UserRound } from "lucide-react-native";
 import { useUnreadCount } from "../../lib/notifications";
 
-// Screens that open from inside a tab. They get no tab of their own (and hide
-// the tab bar); names must match the file paths exactly or they show up as tabs.
+// Screens that open from inside a tab. They get no tab of their own; names
+// must match the file paths exactly or they show up as tabs.
 const hiddenScreens = [
   "new-request",
   "requests/[id]",
@@ -20,19 +20,8 @@ export default function TabsLayout() {
   return (
     <Tabs
       backBehavior="history"
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: colors.brand,
-        tabBarInactiveTintColor: colors.textSubtle,
-        tabBarStyle: {
-          backgroundColor: colors.white,
-          borderTopColor: colors.border,
-          borderTopWidth: 0.5,
-          paddingTop: 6
-        },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: "600" },
-        tabBarBadgeStyle: { backgroundColor: colors.danger, fontSize: 10, fontWeight: "700" }
-      }}
+      tabBar={(props) => <TabBar {...(props as unknown as TabBarProps)} />}
+      screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.brand }}
     >
       <Tabs.Screen name="index" options={{ title: "Home", tabBarIcon: ({ color, size }) => <House color={color} size={size} /> }} />
       <Tabs.Screen name="history" options={{ title: "Pickups", tabBarIcon: ({ color, size }) => <History color={color} size={size} /> }} />

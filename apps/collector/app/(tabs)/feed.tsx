@@ -1,8 +1,9 @@
-import { getPendingRequests, type PickupRequest } from "@borlaman/shared";
-import { Badge, Banner, EmptyState, RequestCard, Screen, ScreenHeader, SkeletonList } from "@borlaman/ui";
+import { distanceMeters, formatDistance, getPendingRequests, type LocationPoint, type PickupRequest, channelName } from "@borlaman/shared";
+import { Appear, Badge, Banner, EmptyState, RequestCard, Screen, ScreenHeader, SegmentedControl, SkeletonList } from "@borlaman/ui";
+import * as Location from "expo-location";
 import { router, useFocusEffect } from "expo-router";
 import { Inbox, ShieldCheck, UsersRound } from "lucide-react-native";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { loadCollectorContext, type CollectorContext } from "../../lib/collector";
 import { supabase } from "../../lib/supabase";
@@ -12,12 +13,20 @@ export default function CollectorFeedScreen() {
   const [requests, setRequests] = useState<PickupRequest[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [me, setMe] = useState<LocationPoint | null>(null);
+  const [sort, setSort] = useState<"nearest" | "soonest">("nearest");
 
   const loadRequests = useCallback(async () => {
     setRefreshing(true);
     setError(null);
     const next = await loadCollectorContext();
     setContext(next);
+    void Location.getForegroundPermissionsAsync()
+      .then((permission) => (permission.granted ? Location.getLastKnownPositionAsync({ maxAge: 300000 }) : null))
+      .then((position) => {
+        if (position) setMe({ lat: position.coords.latitude, lng: position.coords.longitude });
+      })
+      .catch(() => undefined);
     const collector = next.collector;
 
     // Unverified collectors cannot see residents' requests (enforced by the database).
@@ -44,7 +53,7 @@ export default function CollectorFeedScreen() {
   useEffect(() => {
     if (!businessId || !verified) return;
     const channel = supabase
-      .channel(`feed:${businessId}`)
+      .channel(channelName(`feed:${businessId}`))
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "requests", filter: `business_id=eq.${businessId}` },
@@ -55,6 +64,20 @@ export default function CollectorFeedScreen() {
       void supabase.removeChannel(channel);
     };
   }, [businessId, verified, loadRequests]);
+
+  const sorted = useMemo(() => {
+    const withDistance = requests.map((request) => ({
+      request,
+      meters:
+        me && request.pickup_lat != null && request.pickup_lng != null
+          ? distanceMeters(me, { lat: Number(request.pickup_lat), lng: Number(request.pickup_lng) })
+          : null
+    }));
+    if (sort === "nearest" && me) {
+      return withDistance.sort((a, b) => (a.meters ?? Infinity) - (b.meters ?? Infinity));
+    }
+    return withDistance;
+  }, [requests, me, sort]);
 
   function body() {
     if (!context) return <SkeletonList />;
@@ -76,7 +99,7 @@ export default function CollectorFeedScreen() {
         <EmptyState
           icon={ShieldCheck}
           title="Waiting for verification"
-          body="Your business needs to verify your account before requests appear. Pull down to check again."
+          body="Requests appear once your business verifies you."
         />
       );
     }
@@ -84,8 +107,8 @@ export default function CollectorFeedScreen() {
       return (
         <EmptyState
           icon={Inbox}
-          title="No open requests right now"
-          body="New requests show up here as residents book them. We'll alert you too."
+          title="All clear"
+          body="New requests appear here instantly."
           action="Refresh"
           onAction={loadRequests}
         />
@@ -93,8 +116,25 @@ export default function CollectorFeedScreen() {
     }
     return (
       <View className="gap-3">
-        {requests.map((request) => (
-          <RequestCard key={request.id} request={request} onPress={() => router.push(`/(tabs)/requests/${request.id}`)} />
+        {me ? (
+          <SegmentedControl
+            className="mb-1"
+            value={sort}
+            onChange={setSort}
+            options={[
+              { value: "nearest", label: "Nearest" },
+              { value: "soonest", label: "Soonest" }
+            ]}
+          />
+        ) : null}
+        {sorted.map(({ request, meters }, index) => (
+          <Appear key={request.id} index={index}>
+            <RequestCard
+              request={request}
+              distance={meters != null ? formatDistance(meters) : null}
+              onPress={() => router.push(`/(tabs)/requests/${request.id}`)}
+            />
+          </Appear>
         ))}
       </View>
     );
@@ -104,7 +144,6 @@ export default function CollectorFeedScreen() {
     <Screen refreshing={refreshing} onRefresh={loadRequests}>
       <ScreenHeader
         title="Requests"
-        subtitle="Pickups waiting for a collector"
         right={verified && requests.length > 0 ? <Badge>{`${requests.length} open`}</Badge> : null}
       />
       {error ? <Banner className="mb-4" tone="danger" body={error} /> : null}

@@ -54,7 +54,7 @@ export default function CollectorProfileCompletionScreen() {
     <AuthShell
       eyebrow="Borlaman Collector"
       title={profile?.full_name ? `Welcome, ${profile.full_name.split(" ")[0]}` : "Set up your profile"}
-      subtitle="Residents call this number on pickup day, and we use your area to match you with jobs."
+      subtitle="Residents call this number. Your area matches you with jobs."
       footer={
         <Button variant="ghost" onPress={() => void signOut(supabase).then(() => router.replace("/(auth)/login"))}>
           Sign out

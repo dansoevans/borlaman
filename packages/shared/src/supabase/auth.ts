@@ -125,8 +125,13 @@ export function resetPassword(supabase: SupabaseClient, email: string, redirectT
   return supabase.auth.resetPasswordForEmail(email, redirectTo ? { redirectTo } : {});
 }
 
-export function signOut(supabase: SupabaseClient) {
-  return supabase.auth.signOut();
+/**
+ * Signs out this device only. Supabase's default ("global") would also end the
+ * account's sessions on every other phone, so opening the wrong app or tapping
+ * Sign out here would log a collector out of the app they work in.
+ */
+export function signOut(supabase: SupabaseClient, scope: "local" | "global" = "local") {
+  return supabase.auth.signOut({ scope });
 }
 
 export function onAuthStateChange(

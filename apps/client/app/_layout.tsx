@@ -1,22 +1,49 @@
 import "../global.css";
-import { Stack } from "expo-router";
+import { CrashScreen, OfflineBanner, ToastHost } from "@borlaman/ui";
+import NetInfo from "@react-native-community/netinfo";
+import { Stack, type ErrorBoundaryProps } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { useEffect, useState } from "react";
+import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { isProfileComplete } from "../lib/profile";
 import { useOpenRequestFromNotification } from "../lib/push";
 import { useAuthGate } from "../lib/useAuthGate";
 
+/** Replaces the red error screen with a friendly retry when a screen crashes. */
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  return (
+    <SafeAreaProvider>
+      <CrashScreen onRetry={() => void retry()} />
+    </SafeAreaProvider>
+  );
+}
+
+function useOffline() {
+  const [offline, setOffline] = useState(false);
+  useEffect(
+    () => NetInfo.addEventListener((state) => setOffline(state.isConnected === false || state.isInternetReachable === false)),
+    []
+  );
+  return offline;
+}
+
 export default function RootLayout() {
   useAuthGate("client", isProfileComplete);
   useOpenRequestFromNotification();
+  const offline = useOffline();
 
   return (
     <SafeAreaProvider>
       <StatusBar style="auto" />
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="(auth)" />
-        <Stack.Screen name="(tabs)" />
-      </Stack>
+      <View style={{ flex: 1 }}>
+        <Stack screenOptions={{ headerShown: false, animation: "slide_from_right" }}>
+          <Stack.Screen name="(auth)" options={{ animation: "fade" }} />
+          <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
+        </Stack>
+        <OfflineBanner offline={offline} />
+        <ToastHost />
+      </View>
     </SafeAreaProvider>
   );
 }

@@ -1,6 +1,7 @@
 import { clsx } from "clsx";
 import type { ReactNode } from "react";
-import { Pressable, View, type ViewStyle } from "react-native";
+import { View, type ViewStyle } from "react-native";
+import { PressableScale } from "../motion";
 import { shadow } from "../tokens";
 
 type Tone = "default" | "brand" | "tint" | "warning" | "muted";
@@ -35,15 +36,17 @@ export function Card({
   const cardStyle = [tone === "default" ? shadow.card : tone === "brand" ? shadow.raised : null, style];
   if (onPress) {
     return (
-      <Pressable
+      <PressableScale
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
         onPress={onPress}
-        className={clsx(classes, "active:opacity-80")}
+        scaleTo={0.985}
+        haptics="selection"
+        className={classes}
         style={cardStyle}
       >
         {children}
-      </Pressable>
+      </PressableScale>
     );
   }
   return (

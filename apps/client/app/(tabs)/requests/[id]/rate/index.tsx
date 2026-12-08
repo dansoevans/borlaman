@@ -1,5 +1,5 @@
 import { getRequestById, getRequestCollector, submitRating, type AssignedCollector, type PickupRequest } from "@borlaman/shared";
-import { Avatar, Body, Button, Caption, Card, Heading, Input, Screen, ScreenHeader } from "@borlaman/ui";
+import { Avatar, Body, Button, Caption, Card, Heading, Input, Screen, ScreenHeader, haptic, showToast } from "@borlaman/ui";
 import { router, useLocalSearchParams } from "expo-router";
 import { Star } from "lucide-react-native";
 import { useEffect, useState } from "react";
@@ -48,7 +48,8 @@ export default function RatePickupScreen() {
         Alert.alert("Rating not saved", error.code === "23505" ? "You've already rated this pickup." : error.message);
         return;
       }
-      Alert.alert("Thanks!", "Your rating helps keep pickups reliable.");
+      haptic("success");
+      showToast("Thanks for rating");
       goBack();
     } catch (error) {
       Alert.alert("Rating not saved", error instanceof Error ? error.message : "Please try again.");

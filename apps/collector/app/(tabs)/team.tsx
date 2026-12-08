@@ -1,4 +1,4 @@
-import { getProfile, type Profile } from "@borlaman/shared";
+import { getProfile, type Profile, channelName } from "@borlaman/shared";
 import {
   Avatar,
   Badge,
@@ -227,7 +227,7 @@ export default function TeamScreen() {
   useEffect(() => {
     if (!businessId) return;
     const channel = supabase
-      .channel(`team:${businessId}`)
+      .channel(channelName(`team:${businessId}`))
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "collectors", filter: `business_id=eq.${businessId}` },

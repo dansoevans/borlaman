@@ -6,7 +6,7 @@ import {
   type Notification,
   type NotificationType
 } from "@borlaman/shared";
-import { Button, Card, EmptyState, Screen, ScreenHeader, SectionHeader, SkeletonList, colors } from "@borlaman/ui";
+import { Appear, Button, Card, EmptyState, Screen, ScreenHeader, SectionHeader, SkeletonList, colors } from "@borlaman/ui";
 import { router, useFocusEffect } from "expo-router";
 import { Bell, Inbox, MessageCircle, ShieldCheck, Truck, Wallet } from "lucide-react-native";
 import { useCallback, useEffect, useState, type ComponentType } from "react";
@@ -134,10 +134,10 @@ export default function CollectorNotificationsScreen() {
         </View>
         <Card padded={false} className="overflow-hidden">
           {items.map((item, index) => (
-            <View key={item.id}>
+            <Appear key={item.id} index={index}>
               {index > 0 ? <View className="ml-[68px] h-px bg-stone-100 dark:bg-stone-800" /> : null}
               <NotificationRow item={item} onPress={() => void open(item)} />
-            </View>
+            </Appear>
           ))}
         </Card>
       </View>
@@ -148,7 +148,7 @@ export default function CollectorNotificationsScreen() {
     <Screen refreshing={refreshing} onRefresh={refresh}>
       <ScreenHeader
         title="Alerts"
-        subtitle="New requests and job updates"
+        onBack={() => (router.canGoBack() ? router.back() : router.replace("/(tabs)"))}
         right={
           hasUnread ? (
             <Button size="sm" variant="ghost" onPress={markAllRead}>
@@ -160,7 +160,7 @@ export default function CollectorNotificationsScreen() {
       {!loaded ? (
         <SkeletonList />
       ) : notifications.length === 0 ? (
-        <EmptyState icon={Bell} title="You're all caught up" body="New requests, messages and job updates will appear here." />
+        <EmptyState icon={Bell} title="You're all caught up" body="New requests and job updates land here." />
       ) : (
         <>
           {group("Today", todayItems, true)}

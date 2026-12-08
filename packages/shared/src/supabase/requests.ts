@@ -11,6 +11,7 @@ import {
   type RequestFilters,
   type RescheduleRequestInput
 } from "../schemas/request";
+import { channelName } from "./channelName";
 
 // The database sets estimated_price from the business's pricing config.
 export async function createRequest(supabase: SupabaseClient, input: CreateRequestInput) {
@@ -36,7 +37,7 @@ export function subscribeToCollectorJobs(
   callback: () => void
 ) {
   return supabase
-    .channel(`collector-jobs:${collectorId}`)
+    .channel(channelName(`collector-jobs:${collectorId}`))
     .on(
       "postgres_changes",
       {
@@ -267,7 +268,7 @@ export function subscribeToRequest(
   callback: (payload: unknown) => void
 ) {
   return supabase
-    .channel(`request:${requestId}`)
+    .channel(channelName(`request:${requestId}`))
     .on(
       "postgres_changes",
       {

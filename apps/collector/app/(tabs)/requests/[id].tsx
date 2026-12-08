@@ -20,11 +20,13 @@ import {
   type RequestStatus
 } from "@borlaman/shared";
 import {
+  Appear,
   Banner,
   Button,
   Card,
   Divider,
   EmptyState,
+  ProgressBar,
   Input,
   ListRow,
   LiveTrackingMap,
@@ -35,11 +37,12 @@ import {
   StatusChip,
   Timeline,
   colors,
+  showToast,
   type TimelineItem
 } from "@borlaman/ui";
 import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
-import { Camera, MapPinOff, MessageCircle, Phone, PackageSearch, UserRound, X } from "lucide-react-native";
+import { Camera, MapPinOff, MessageCircle, Navigation, Phone, PackageSearch, UserRound, X } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Image, Linking, Pressable, Text, View } from "react-native";
 import { useCollectorTracking } from "../../../hooks/useCollectorTracking";
@@ -65,6 +68,12 @@ const happyPath: { status: RequestStatus; title: string }[] = [
   { status: "awaiting_payment", title: "Payment requested" },
   { status: "completed", title: "Paid" }
 ];
+
+const progressToast: Partial<Record<RequestStatus, string>> = {
+  accepted: "Pickup confirmed",
+  on_the_way: "On your way — resident notified",
+  arrived: "Arrival shared"
+};
 
 const cancellable: RequestStatus[] = ["assigned", "accepted", "on_the_way", "arrived"];
 const chatOpen: RequestStatus[] = ["assigned", "accepted", "on_the_way", "arrived", "picked_up", "awaiting_payment"];
@@ -220,7 +229,10 @@ export default function CollectorRequestDetailScreen() {
     const { data, error } = await assignCollector(supabase, request.id, collectorId);
     setBusy(false);
     if (error || !data) Alert.alert("Couldn't accept", "Another collector may have taken this pickup.");
-    else setRequest(data as PickupRequest);
+    else {
+      setRequest(data as PickupRequest);
+      showToast("Pickup accepted");
+    }
   }
 
   async function handleProgress(next: RequestStatus) {
@@ -229,7 +241,11 @@ export default function CollectorRequestDetailScreen() {
     try {
       const { data, error } = await updateRequestStatus(supabase, request.id, request.status, next);
       if (error) Alert.alert("Update failed", error.message);
-      else if (data) setRequest(data as PickupRequest);
+      else if (data) {
+        setRequest(data as PickupRequest);
+        const message = progressToast[next];
+        if (message) showToast(message);
+      }
     } catch (error) {
       Alert.alert("Update failed", error instanceof Error ? error.message : "Please try again.");
     } finally {
@@ -292,7 +308,10 @@ export default function CollectorRequestDetailScreen() {
     setBusy(false);
     setPhotos([]);
     if (payment.error) Alert.alert("Payment request failed", "Pickup saved. Tap Request payment to try again.");
-    else if (payment.data) setRequest(payment.data as PickupRequest);
+    else if (payment.data) {
+      setRequest(payment.data as PickupRequest);
+      showToast("Pickup recorded");
+    }
     if (failedUploads > 0) Alert.alert("Some photos didn't upload", "The pickup was saved without them.");
   }
 
@@ -319,6 +338,7 @@ export default function CollectorRequestDetailScreen() {
             Alert.alert("Couldn't confirm", error.message);
             return;
           }
+          showToast("Payment confirmed");
           await loadRequest();
         }
       }
@@ -336,7 +356,10 @@ export default function CollectorRequestDetailScreen() {
           try {
             const { data, error } = await cancelRequest(supabase, request.id, "Cancelled by collector", userId, request.status);
             if (error) Alert.alert("Couldn't cancel", error.message);
-            else if (data) setRequest(data as PickupRequest);
+            else if (data) {
+              setRequest(data as PickupRequest);
+              showToast("Pickup cancelled", "info");
+            }
           } catch (error) {
             Alert.alert("Couldn't cancel", error instanceof Error ? error.message : "Please try again.");
           }
@@ -399,24 +422,34 @@ export default function CollectorRequestDetailScreen() {
       <ScreenHeader title="Pickup" onBack={goBack} />
 
       {/* Status hero */}
-      <Card className="mb-4">
-        <StatusChip status={request.status} />
-        <Text className="mt-3 text-2xl font-bold tracking-tight text-stone-900 dark:text-stone-50">{request.pickup_address}</Text>
-        <Text className="mt-1 text-[15px] text-stone-500 dark:text-stone-400">
-          {`${formatPickupDate(request.scheduled_date)} at ${request.scheduled_time}`}
-        </Text>
-        <Text className="mt-3 text-lg font-semibold text-emerald-700 dark:text-emerald-300">{priceLine}</Text>
-      </Card>
+      <Appear>
+        <Card className="mb-4">
+          <View className="flex-row items-center justify-between">
+            <StatusChip status={request.status} />
+            <Text className="text-lg font-bold text-emerald-700 dark:text-emerald-300">{priceLine}</Text>
+          </View>
+          <Text className="mt-3 text-2xl font-bold tracking-tight text-stone-900 dark:text-stone-50">{request.pickup_address}</Text>
+          <Text className="mt-1 text-[15px] text-stone-500 dark:text-stone-400">
+            {`${formatPickupDate(request.scheduled_date)} at ${request.scheduled_time}`}
+          </Text>
+          {request.status !== "cancelled" ? (
+            <ProgressBar
+              className="mt-4"
+              progress={(happyPath.findIndex((step) => step.status === request.status) + 1) / happyPath.length}
+            />
+          ) : null}
+        </Card>
+      </Appear>
 
       {loaded && !collector ? (
         <Banner
           className="mb-4"
           tone="info"
-          body={isAdmin ? "You're viewing as an admin. Collectors take and run pickups." : "This account isn't linked to a collector."}
+          body={isAdmin ? "Viewing as admin." : "This account isn't linked to a collector."}
         />
       ) : null}
       {collector && !collector.is_verified && request.status === "pending" ? (
-        <Banner className="mb-4" tone="warning" title="Not verified yet" body="Your business must verify you before you can accept pickups." />
+        <Banner className="mb-4" tone="warning" title="Not verified yet" body="You can accept pickups once verified." />
       ) : null}
 
       {/* Cash payment */}
@@ -428,7 +461,7 @@ export default function CollectorRequestDetailScreen() {
             {`${Number(request.weight_kg ?? 0)} kg × ${ghs(request.per_kg_rate)}`}
           </Text>
           <Text className="mt-3 text-[13px] leading-5 text-emerald-900 dark:text-emerald-100">
-            Collect cash and tap Paid in cash. If the resident pays in the app instead, the pickup completes by itself.
+            Collect cash, or wait — in-app payment completes it automatically.
           </Text>
         </Card>
       ) : null}
@@ -443,6 +476,21 @@ export default function CollectorRequestDetailScreen() {
             eta={eta}
             status={request.status}
           />
+          {isMine && chatOpen.includes(request.status) ? (
+            <Button
+              className="mt-2"
+              size="sm"
+              variant="secondary"
+              icon={Navigation}
+              onPress={() =>
+                void Linking.openURL(
+                  `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${pickupLocation.lat},${pickupLocation.lng}`
+                )
+              }
+            >
+              Directions
+            </Button>
+          ) : null}
           {tracking.permissionStatus && tracking.permissionStatus !== "granted" ? (
             <Text className="mt-2 text-[13px] text-rose-600 dark:text-rose-300">Allow location access for live tracking and directions.</Text>
           ) : null}
@@ -450,7 +498,7 @@ export default function CollectorRequestDetailScreen() {
       ) : (
         <Card className="mb-4" padded={false}>
           <View className="px-4">
-            <ListRow icon={MapPinOff} iconTone="neutral" title="No map pin" subtitle="Use the address, or call the resident if you can't find it." />
+            <ListRow icon={MapPinOff} iconTone="neutral" title="No map pin" subtitle="Use the address or call the resident." />
           </View>
         </Card>
       )}
@@ -524,7 +572,6 @@ export default function CollectorRequestDetailScreen() {
                   </Pressable>
                 ) : null}
               </View>
-              <Text className="mt-2 text-xs text-stone-400 dark:text-stone-500">A photo of the collected bags helps settle any questions later.</Text>
             </View>
           </Card>
         </>

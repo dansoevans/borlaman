@@ -12,14 +12,17 @@
   "dependencies": {
     "@borlaman/shared": "workspace:*",
     "@supabase/supabase-js": "^2.50.3",
+    "leaflet": "^1.9.4",
     "lucide-react": "^0.468.0",
     "next": "^15.3.4",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "react-leaflet": "^5.0.0"
   },
   "devDependencies": {
     "@borlaman/config": "workspace:*",
     "@tailwindcss/postcss": "^4.1.11",
+    "@types/leaflet": "^1.9.23",
     "@types/node": "^22.15.34",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",

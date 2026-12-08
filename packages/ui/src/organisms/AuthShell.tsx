@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "../tokens";
+import { Appear } from "../motion";
 
 /** Layout for sign-in and onboarding: brand mark, title, then the form. */
 export function AuthShell({
@@ -26,7 +27,7 @@ export function AuthShell({
         contentContainerStyle={{ paddingTop: insets.top + 48 }}
         keyboardShouldPersistTaps="handled"
       >
-        <View className="mb-10">
+        <Appear className="mb-10">
           <View className="mb-6 flex-row items-center gap-2.5">
             <View className="h-11 w-11 items-center justify-center rounded-2xl bg-emerald-700">
               <Recycle size={22} color={colors.white} />
@@ -35,9 +36,15 @@ export function AuthShell({
           </View>
           <Text className="text-[32px] font-bold leading-10 tracking-tight text-stone-900 dark:text-stone-50">{title}</Text>
           <Text className="mt-2 text-base leading-6 text-stone-500 dark:text-stone-400">{subtitle}</Text>
-        </View>
-        <View className="gap-4">{children}</View>
-        {footer ? <View className="mt-auto pt-8">{footer}</View> : null}
+        </Appear>
+        <Appear index={2} className="gap-4">
+          {children}
+        </Appear>
+        {footer ? (
+          <Appear index={4} className="mt-auto pt-8">
+            {footer}
+          </Appear>
+        ) : null}
       </ScrollView>
     </KeyboardAvoidingView>
   );

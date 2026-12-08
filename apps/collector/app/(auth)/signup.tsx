@@ -58,7 +58,7 @@ export default function CollectorSignUpScreen() {
     <AuthShell
       eyebrow="Borlaman Collector"
       title="Start collecting"
-      subtitle="Create your account. Your business verifies you before jobs appear."
+      subtitle="Your business verifies you before jobs appear."
       footer={
         <View className="flex-row justify-center gap-1">
           <Caption>Already registered?</Caption>
@@ -95,7 +95,7 @@ export default function CollectorSignUpScreen() {
         autoCapitalize="characters"
         autoCorrect={false}
         maxLength={10}
-        hint="From your business admin. With a code you're verified straight away."
+        hint="From your business admin. Verifies you instantly."
         value={inviteCode}
         onChangeText={(value) => setInviteCode(value.replace(/[^0-9a-f]/gi, "").toUpperCase())}
         error={errors.code}

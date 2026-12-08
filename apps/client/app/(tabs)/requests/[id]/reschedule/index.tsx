@@ -8,11 +8,11 @@ import {
   upcomingPickupDates,
   type PickupRequest
 } from "@borlaman/shared";
-import { Banner, Button, Caption, Card, Chip, Screen, ScreenHeader, SectionHeader, Skeleton, colors } from "@borlaman/ui";
+import { Banner, Button, Caption, Card, Chip, Screen, ScreenHeader, SectionHeader, Skeleton, colors, haptic, showToast } from "@borlaman/ui";
 import { router, useLocalSearchParams } from "expo-router";
 import { ArrowRight, CalendarDays } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
-import { Alert, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { supabase } from "../../../../../lib/supabase";
 
 const changeable = ["pending", "assigned", "accepted"];
@@ -76,7 +76,9 @@ export default function RescheduleScreen() {
         setError(saveError.message);
         return;
       }
-      Alert.alert("Pickup moved", `Your pickup is now ${formatPickupDate(date)} at ${time}.`, [{ text: "OK", onPress: goBack }]);
+      haptic("success");
+      showToast(`Moved to ${formatPickupDate(date)}, ${time}`);
+      goBack();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Couldn't reschedule. Please try again.");
     } finally {
@@ -94,7 +96,7 @@ export default function RescheduleScreen() {
         </Button>
       }
     >
-      <ScreenHeader title="Reschedule" subtitle="Pick a new day and time" onBack={goBack} />
+      <ScreenHeader title="Reschedule" subtitle="New day and time" onBack={goBack} />
 
       {request ? (
         <Card tone="tint" className="mb-6 flex-row items-center gap-3">
@@ -124,7 +126,7 @@ export default function RescheduleScreen() {
       )}
 
       {locked ? (
-        <Banner tone="warning" body="This pickup is already under way, so it can't be moved. Message your collector instead." />
+        <Banner tone="warning" body="Already under way, so it can't be moved. Message your collector instead." />
       ) : (
         <View className="gap-6">
           <View>
@@ -165,7 +167,7 @@ export default function RescheduleScreen() {
               })}
             </View>
           </View>
-          <Banner tone="info" body="Your collector is told about the change. Pickups need at least 2 hours' notice." />
+          <Banner tone="info" body="Your collector is notified. 2 hours' notice needed." />
         </View>
       )}
 

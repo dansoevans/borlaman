@@ -1,6 +1,8 @@
 import { clsx } from "clsx";
 import type { ComponentType } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text } from "react-native";
+import { ZoomIn } from "react-native-reanimated";
+import { MotionView, PressableScale } from "../motion";
 import { colors } from "../tokens";
 
 /** Round icon-only button, with an optional count badge. */
@@ -25,19 +27,21 @@ export function IconButton({
     brand: "bg-emerald-700"
   }[tone];
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
+      scaleTo={0.9}
+      haptics="selection"
       accessibilityLabel={label}
       hitSlop={8}
       onPress={onPress}
-      className={clsx("h-11 w-11 items-center justify-center rounded-full active:opacity-70", box, className)}
+      className={clsx("h-11 w-11 items-center justify-center rounded-full ", box, className)}
     >
       <Icon size={22} color={tone === "brand" ? colors.white : colors.text} />
       {badge ? (
-        <View className="absolute -right-0.5 -top-0.5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-rose-600 px-1 dark:border-stone-900">
+        <MotionView entering={ZoomIn.springify().damping(14)} className="absolute -right-0.5 -top-0.5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-rose-600 px-1 dark:border-stone-900">
           <Text className="text-[10px] font-bold text-white">{badge > 9 ? "9+" : badge}</Text>
-        </View>
+        </MotionView>
       ) : null}
-    </Pressable>
+    </PressableScale>
   );
 }
