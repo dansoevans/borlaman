@@ -1,50 +1,71 @@
-import { signIn, signInWithApple, signInWithGoogle } from "@borlaman/shared";
-import { AuthShell, Button, Input } from "@borlaman/ui";
-import { Link, router } from "expo-router";
+import { signIn } from "@borlaman/shared";
+import { AuthShell, Button, Caption, Input } from "@borlaman/ui";
+import { router } from "expo-router";
+import { Lock, Mail } from "lucide-react-native";
 import { useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { supabase } from "../../lib/supabase";
 
 export default function CollectorLoginScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string>();
 
   async function handleLogin() {
-    setLoading(true);
-    const { error } = await signIn(supabase, email, password);
-    setLoading(false);
-
-    if (error) {
-      Alert.alert("Sign in failed", error.message);
+    if (!email.trim() || !password) {
+      setError("Enter your email and password.");
       return;
     }
-
-    router.replace("/(tabs)");
+    setError(undefined);
+    setLoading(true);
+    const { error: signInError } = await signIn(supabase, email.trim(), password);
+    setLoading(false);
+    // On success the auth gate routes to the dashboard (or profile setup).
+    if (signInError) setError(signInError.message);
   }
 
   return (
-    <AuthShell title="Collector sign in" subtitle="Manage pickups, routes, and availability.">
-      <Input label="Email" autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail} />
-      <Input label="Password" secureTextEntry value={password} onChangeText={setPassword} />
-      <Link href="/(auth)/forgot-password" className="self-end text-sm font-semibold text-emerald-700">
-        Forgot password?
-      </Link>
-      <Button loading={loading} onPress={handleLogin}>
+    <AuthShell
+      eyebrow="Borlaman Collector"
+      title="Welcome back"
+      subtitle="See pickups near you and run your jobs."
+      footer={
+        <View className="flex-row justify-center gap-1">
+          <Caption>New collector?</Caption>
+          <Pressable accessibilityRole="link" hitSlop={8} onPress={() => router.push("/(auth)/signup")}>
+            <Text className="text-[13px] font-semibold text-emerald-700 dark:text-emerald-300">Create an account</Text>
+          </Pressable>
+        </View>
+      }
+    >
+      <Input
+        label="Email"
+        icon={Mail}
+        autoCapitalize="none"
+        autoComplete="email"
+        keyboardType="email-address"
+        placeholder="you@example.com"
+        value={email}
+        onChangeText={setEmail}
+      />
+      <Input
+        label="Password"
+        icon={Lock}
+        secureTextEntry
+        autoComplete="password"
+        placeholder="Your password"
+        value={password}
+        onChangeText={setPassword}
+        error={error}
+        onSubmitEditing={handleLogin}
+      />
+      <Pressable accessibilityRole="link" className="self-end" hitSlop={8} onPress={() => router.push("/(auth)/forgot-password")}>
+        <Text className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">Forgot password?</Text>
+      </Pressable>
+      <Button size="lg" loading={loading} onPress={handleLogin}>
         Sign in
       </Button>
-      <View className="my-2 h-px bg-stone-200 dark:bg-slate-700" />
-      <View className="flex-row gap-3">
-        <Button className="flex-1" variant="secondary" onPress={() => signInWithGoogle(supabase)}>
-          Google
-        </Button>
-        <Button className="flex-1" variant="secondary" onPress={() => signInWithApple(supabase)}>
-          Apple
-        </Button>
-      </View>
-      <Text className="text-center text-stone-600 dark:text-slate-400">
-        New collector? <Link href="/(auth)/signup" className="font-semibold text-emerald-700">Create account</Link>
-      </Text>
     </AuthShell>
   );
 }

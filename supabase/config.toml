@@ -27,3 +27,8 @@ enable_signup = true
 
 [storage]
 enabled = true
+
+# Paystack calls this webhook without a Supabase JWT; the function verifies the
+# x-paystack-signature HMAC instead.
+[functions.paystack-webhook]
+verify_jwt = false

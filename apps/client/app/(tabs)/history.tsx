@@ -1,69 +1,139 @@
-import { getClientRequests, requestStatusLabels, type PickupRequest, type RequestStatus } from "@borlaman/shared";
-import { Button, StatusChip } from "@borlaman/ui";
-import { Link } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
-import { RefreshControl, ScrollView, Text, View } from "react-native";
+import { getClientRequests, type PickupRequest } from "@borlaman/shared";
+import {
+  Appear,
+  Button,
+  EmptyState,
+  RequestCard,
+  Screen,
+  ScreenHeader,
+  SegmentedControl,
+  SkeletonList,
+} from "@borlaman/ui";
+import { router, useFocusEffect } from "expo-router";
+import { CalendarPlus, ClipboardList, Plus } from "lucide-react-native";
+import { useCallback, useMemo, useState } from "react";
+import { View } from "react-native";
 import { supabase } from "../../lib/supabase";
 
-const filters: Array<"all" | RequestStatus> = ["all", "pending", "assigned", "completed", "cancelled"];
+type Filter = "active" | "completed" | "cancelled" | "all";
+
+const emptyCopy: Record<Filter, { title: string; body: string }> = {
+  active: {
+    title: "No upcoming pickups",
+    body: "Book a pickup and you can follow it here.",
+  },
+  completed: {
+    title: "No completed pickups",
+    body: "Finished pickups and receipts show here.",
+  },
+  cancelled: {
+    title: "Nothing cancelled",
+    body: "Pickups you cancel show here.",
+  },
+  all: {
+    title: "No pickups yet",
+    body: "Book your first pickup to get started.",
+  },
+};
 
 export default function HistoryScreen() {
   const [requests, setRequests] = useState<PickupRequest[]>([]);
-  const [filter, setFilter] = useState<"all" | RequestStatus>("all");
+  const [filter, setFilter] = useState<Filter>("active");
+  const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  const loadRequests = useCallback(async () => {
-    setRefreshing(true);
-    const { data: userData } = await supabase.auth.getUser();
-    if (userData.user) {
-      const { data } = await getClientRequests(
-        supabase,
-        userData.user.id,
-        filter === "all" ? {} : { status: filter }
-      );
-      setRequests((data ?? []) as PickupRequest[]);
-    }
-    setRefreshing(false);
-  }, [filter]);
+  const load = useCallback(async () => {
+    const { data } = await supabase.auth.getUser();
+    if (!data.user) return;
+    const { data: rows } = await getClientRequests(
+      supabase,
+      data.user.id,
+      {},
+      0,
+      200,
+    );
+    setRequests((rows ?? []) as PickupRequest[]);
+    setLoaded(true);
+  }, []);
 
-  useEffect(() => {
-    void loadRequests();
-  }, [loadRequests]);
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
+
+  async function refresh() {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  }
+
+  const groups = useMemo(() => {
+    const active = requests.filter(
+      (request) =>
+        request.status !== "completed" && request.status !== "cancelled",
+    );
+    return {
+      active,
+      completed: requests.filter((request) => request.status === "completed"),
+      cancelled: requests.filter((request) => request.status === "cancelled"),
+      all: requests,
+    } satisfies Record<Filter, PickupRequest[]>;
+  }, [requests]);
+
+  const visible = groups[filter];
 
   return (
-    <ScrollView
-      className="flex-1 bg-stone-50 px-5 pt-16 dark:bg-slate-950"
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={loadRequests} />}
-      contentContainerClassName="pb-10"
-    >
-      <Text className="text-2xl font-bold text-stone-950 dark:text-slate-50">Pickup history</Text>
-      <ScrollView horizontal className="my-5" showsHorizontalScrollIndicator={false}>
-        <View className="flex-row gap-2">
-          {filters.map((item) => (
-            <Button key={item} variant={filter === item ? "primary" : "secondary"} onPress={() => setFilter(item)}>
-              {item === "all" ? "All" : requestStatusLabels[item]}
-            </Button>
+    <Screen refreshing={refreshing} onRefresh={refresh}>
+      <ScreenHeader
+        title="Pickups"
+        right={
+          <Button
+            size="sm"
+            icon={Plus}
+            onPress={() => router.push("/new-request")}
+          >
+            New
+          </Button>
+        }
+      />
+      <SegmentedControl<Filter>
+        className="mb-5"
+        value={filter}
+        onChange={setFilter}
+        options={[
+          { value: "active", label: "Active", count: groups.active.length },
+          { value: "completed", label: "Completed" },
+          { value: "cancelled", label: "Cancelled" },
+          { value: "all", label: "All" },
+        ]}
+      />
+      {!loaded ? (
+        <SkeletonList count={4} />
+      ) : visible.length === 0 ? (
+        <EmptyState
+          icon={filter === "active" ? CalendarPlus : ClipboardList}
+          title={emptyCopy[filter].title}
+          body={emptyCopy[filter].body}
+          {...(filter === "active" || filter === "all"
+            ? {
+                action: "Book a pickup",
+                onAction: () => router.push("/new-request"),
+              }
+            : {})}
+        />
+      ) : (
+        <View className="gap-3">
+          {visible.map((request, index) => (
+            <Appear key={request.id} index={index}>
+              <RequestCard
+                request={request}
+                onPress={() => router.push(`/requests/${request.id}`)}
+              />
+            </Appear>
           ))}
         </View>
-      </ScrollView>
-      <View className="gap-3">
-        {requests.length === 0 ? (
-          <View className="rounded-xl bg-white p-5 dark:bg-slate-900">
-            <Text className="font-semibold text-stone-950 dark:text-slate-50">No pickups yet</Text>
-            <Text className="mt-1 text-sm text-stone-600 dark:text-slate-400">Scheduled requests will appear here.</Text>
-          </View>
-        ) : (
-          requests.map((request) => (
-            <Link key={request.id} href={`/(tabs)/requests/${request.id}`} asChild>
-              <View className="rounded-xl bg-white p-4 dark:bg-slate-900">
-                <StatusChip status={request.status} />
-                <Text className="mt-3 font-bold text-stone-950 dark:text-slate-50">{request.scheduled_date} at {request.scheduled_time}</Text>
-                <Text className="mt-1 text-sm text-stone-600 dark:text-slate-400" numberOfLines={1}>{request.pickup_address}</Text>
-              </View>
-            </Link>
-          ))
-        )}
-      </View>
-    </ScrollView>
+      )}
+    </Screen>
   );
 }

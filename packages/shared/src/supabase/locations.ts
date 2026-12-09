@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { LocationPoint } from "../types/domain";
+import { channelName } from "./channelName";
 
 export async function updateCollectorLocation(
   supabase: SupabaseClient,
@@ -46,7 +47,7 @@ export function subscribeToCollectorLocation(
   callback: (location: LocationPoint) => void
 ) {
   return supabase
-    .channel(`collector-location:${collectorId}`)
+    .channel(channelName(`collector-location:${collectorId}`))
     .on(
       "postgres_changes",
       {

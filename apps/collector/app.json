@@ -6,28 +6,47 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
+    "platforms": [
+      "ios",
+      "android"
+    ],
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.borlaman.collector",
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Borlaman uses your location to show clients where their active pickup collector is.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "Borlaman uses background location during active pickups so clients can track arrival time."
-      },
-      "config": {
-        "googleMapsApiKey": "${EXPO_PUBLIC_GOOGLE_MAPS_API_KEY}"
+        "NSCameraUsageDescription": "Borlaman uses the camera to photograph pickups.",
+        "NSPhotoLibraryUsageDescription": "Borlaman uses your photos to attach pickup pictures."
       }
     },
     "android": {
       "package": "com.borlaman.collector",
-      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "ACCESS_BACKGROUND_LOCATION"],
-      "config": {
-        "googleMaps": {
-          "apiKey": "${EXPO_PUBLIC_GOOGLE_MAPS_API_KEY}"
-        }
-      }
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ]
     },
-    "plugins": ["expo-router", "expo-secure-store"],
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-notifications",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Borlaman uses your location to show clients where their collector is and to plan your route.",
+          "locationAlwaysAndWhenInUsePermission": "Borlaman keeps sharing your location while you're on the way to a pickup, even with the screen locked, so the client can see when you'll arrive.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Borlaman uses your photos to attach pickup pictures.",
+          "cameraPermission": "Borlaman uses the camera to photograph pickups."
+        }
+      ]
+    ],
     "experiments": {
       "typedRoutes": true
     }

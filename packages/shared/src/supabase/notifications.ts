@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Notification } from "../types/domain";
+import { channelName } from "./channelName";
 
 export function getNotifications(supabase: SupabaseClient, userId: string, page = 0, pageSize = 30) {
   const from = page * pageSize;
@@ -34,7 +35,7 @@ export function subscribeToNotifications(
   callback: (notification: Notification) => void
 ) {
   return supabase
-    .channel(`notifications:${userId}`)
+    .channel(channelName(`notifications:${userId}`))
     .on(
       "postgres_changes",
       {
@@ -46,4 +47,15 @@ export function subscribeToNotifications(
       (payload) => callback(payload.new as Notification)
     )
     .subscribe();
+}
+
+/** How many of the user's notifications are still unread. */
+export async function getUnreadNotificationCount(supabase: SupabaseClient, userId: string) {
+  const { count, error } = await supabase
+    .from("notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("is_read", false);
+
+  return { count: count ?? 0, error };
 }
