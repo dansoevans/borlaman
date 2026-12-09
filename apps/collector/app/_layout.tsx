@@ -1,4 +1,6 @@
 import "../global.css";
+// Registers the background location task before any screen mounts.
+import "../lib/backgroundTracking";
 import { CrashScreen, OfflineBanner, ToastHost } from "@borlaman/ui";
 import NetInfo from "@react-native-community/netinfo";
 import { Stack, type ErrorBoundaryProps } from "expo-router";

@@ -10,7 +10,9 @@ const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? "";
 export const supabase = createBorlamanSupabaseClient(
   supabaseUrl,
   supabaseAnonKey,
-  Platform.OS === "web" ? {} : { storage: createChunkedSecureStorage(SecureStore) }
+  Platform.OS === "web"
+    ? { storageKey: "borlaman-client-auth", flowType: "pkce" }
+    : { storage: createChunkedSecureStorage(SecureStore), storageKey: "borlaman-client-auth", flowType: "pkce" }
 );
 
 // Refresh tokens only while the app is in the foreground (Supabase's recommended

@@ -6,6 +6,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { SplashOverlay } from "../components/SplashOverlay";
 import { isProfileComplete } from "../lib/profile";
 import { useOpenRequestFromNotification } from "../lib/push";
 import { useAuthGate } from "../lib/useAuthGate";
@@ -29,7 +30,7 @@ function useOffline() {
 }
 
 export default function RootLayout() {
-  useAuthGate("client", isProfileComplete);
+  const { ready } = useAuthGate("client", isProfileComplete);
   useOpenRequestFromNotification();
   const offline = useOffline();
 
@@ -39,10 +40,13 @@ export default function RootLayout() {
       <View style={{ flex: 1 }}>
         <Stack screenOptions={{ headerShown: false, animation: "slide_from_right" }}>
           <Stack.Screen name="(auth)" options={{ animation: "fade" }} />
+          <Stack.Screen name="index" options={{ animation: "none" }} />
           <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
+          <Stack.Screen name="new-request" options={{ animation: "slide_from_bottom" }} />
         </Stack>
         <OfflineBanner offline={offline} />
         <ToastHost />
+        <SplashOverlay ready={ready} />
       </View>
     </SafeAreaProvider>
   );

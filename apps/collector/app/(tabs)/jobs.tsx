@@ -88,7 +88,7 @@ export default function CollectorJobsScreen() {
           <Appear key={job.id} index={index}>
             <RequestCard
               request={job}
-              onPress={() => router.push(`/(tabs)/requests/${job.id}`)}
+              onPress={() => router.push(`/requests/${job.id}`)}
               footer={
                 job.contact_phone || job.pickup_lat != null ? (
                   <View className="mt-3 flex-row gap-2">

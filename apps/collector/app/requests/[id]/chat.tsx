@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { MessageCircle, SendHorizontal } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance } from "react-native";
-import { supabase } from "../../../../../lib/supabase";
+import { supabase } from "../../../lib/supabase";
 
 function addMessage(list: ChatMessage[], message: ChatMessage) {
   if (list.some((item) => item.id === message.id)) return list;
@@ -47,7 +47,7 @@ export default function ChatScreen() {
 
   function goBack() {
     if (router.canGoBack()) router.back();
-    else if (id) router.replace(`/(tabs)/requests/${id}`);
+    else if (id) router.replace(`/requests/${id}`);
   }
 
   async function handleSend() {

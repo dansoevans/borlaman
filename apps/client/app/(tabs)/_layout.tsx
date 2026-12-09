@@ -3,16 +3,6 @@ import { Tabs } from "expo-router";
 import { Bell, History, House, UserRound } from "lucide-react-native";
 import { useUnreadCount } from "../../lib/notifications";
 
-// Screens that open from inside a tab. They get no tab of their own; names
-// must match the file paths exactly or they show up as tabs.
-const hiddenScreens = [
-  "new-request",
-  "requests/[id]",
-  "requests/[id]/payment/index",
-  "requests/[id]/rate/index",
-  "requests/[id]/chat/index",
-  "requests/[id]/reschedule/index"
-];
 
 export default function TabsLayout() {
   const unread = useUnreadCount();
@@ -34,9 +24,6 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen name="profile" options={{ title: "Profile", tabBarIcon: ({ color, size }) => <UserRound color={color} size={size} /> }} />
-      {hiddenScreens.map((name) => (
-        <Tabs.Screen key={name} name={name} options={{ href: null, tabBarStyle: { display: "none" } }} />
-      ))}
     </Tabs>
   );
 }

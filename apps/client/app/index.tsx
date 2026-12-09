@@ -1,11 +1,7 @@
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
 
-// The root layout's auth gate sends people to the tabs or the login screen once
-// the saved session has been checked.
+// Shown for an instant under the splash while the auth gate decides where to
+// go: welcome, sign in, account setup or the app.
 export default function Index() {
-  return (
-    <View className="flex-1 items-center justify-center bg-[#F7F7F5] dark:bg-stone-950">
-      <ActivityIndicator size="large" color="#047857" />
-    </View>
-  );
+  return <View style={{ flex: 1, backgroundColor: "#065F46" }} />;
 }

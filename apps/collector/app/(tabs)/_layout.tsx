@@ -5,8 +5,6 @@ import { ClipboardList, Inbox, LayoutDashboard, Map as MapIcon, UserRound, Users
 import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
 
-const hiddenRoutes = ["notifications", "requests/[id]", "requests/[id]/chat/index"];
-
 /** Whether the signed-in account manages a business (shows the Team tab). */
 function useIsAdmin() {
   const [isAdmin, setIsAdmin] = useState(false);
@@ -67,14 +65,6 @@ export default function CollectorTabsLayout() {
         name="profile"
         options={{ title: "Profile", tabBarIcon: ({ color, size }) => <UserRound color={color} size={size} /> }}
       />
-      {hiddenRoutes.map((name) => (
-        <Tabs.Screen
-          key={name}
-          name={name}
-          // Detail screens have their own footer actions; the tab bar steps aside.
-          options={{ href: null, ...(name === "notifications" ? {} : { tabBarStyle: { display: "none" } }) }}
-        />
-      ))}
     </Tabs>
   );
 }

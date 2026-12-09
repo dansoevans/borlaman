@@ -132,7 +132,7 @@ export default function CollectorFeedScreen() {
             <RequestCard
               request={request}
               distance={meters != null ? formatDistance(meters) : null}
-              onPress={() => router.push(`/(tabs)/requests/${request.id}`)}
+              onPress={() => router.push(`/requests/${request.id}`)}
             />
           </Appear>
         ))}

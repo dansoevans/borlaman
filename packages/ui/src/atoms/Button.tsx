@@ -1,5 +1,5 @@
 import { clsx } from "clsx";
-import type { ComponentType, ReactNode } from "react";
+import { Children, type ComponentType, type ReactNode } from "react";
 import { ActivityIndicator, Text, View, type GestureResponderEvent, type PressableProps } from "react-native";
 import { haptic, PressableScale } from "../motion";
 import { colors } from "../tokens";
@@ -63,6 +63,9 @@ export function Button({
 }: ButtonProps) {
   const inactive = disabled || loading;
   const s = sizes[size];
+  // "Pay {amount}" arrives as several pieces, so check every piece, not just one string.
+  const pieces = Children.toArray(children);
+  const isLabel = pieces.length > 0 && pieces.every((piece) => typeof piece === "string" || typeof piece === "number");
 
   function handlePress(event: GestureResponderEvent) {
     haptic(variant === "primary" ? "light" : "selection");
@@ -83,7 +86,7 @@ export function Button({
       ) : Icon ? (
         <Icon size={s.icon} color={iconColor[variant]} />
       ) : null}
-      {typeof children === "string" ? (
+      {isLabel ? (
         <Text className={clsx("font-semibold", s.text, label[variant])}>{children}</Text>
       ) : (
         <View>{children}</View>

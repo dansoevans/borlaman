@@ -4,11 +4,14 @@ import {
   formatGhs,
   formatPickupDate,
   getDirections,
+  shouldRefreshRoute,
+  type RouteFetchMark,
   getPickupPhotoUrls,
   getRequestById,
   getRequestCollector,
   getRequestEvents,
   requestProgress,
+  isMissedPickup,
   requestStatusLabels,
   subscribeToCollectorLocation,
   subscribeToRequest,
@@ -54,6 +57,7 @@ import {
   MessageCircle,
   Phone,
   Recycle,
+  RotateCcw,
   Scale,
   StickyNote,
   Trash2,
@@ -126,11 +130,17 @@ function getPickupLocation(
   return { lat: Number(request.pickup_lat), lng: Number(request.pickup_lng) };
 }
 
+/** The collector handed this pickup back at some point. */
+function wasReleased(events: RequestEvent[]) {
+  return events.some((event) => event.event === "released");
+}
+
 function buildTimeline(
   request: PickupRequest,
   events: RequestEvent[],
 ): TimelineItem[] {
   const reached = progressSteps.indexOf(request.status);
+  const released = wasReleased(events);
   const rescheduled = [...events]
     .reverse()
     .find((event) => event.event === "rescheduled");
@@ -152,6 +162,12 @@ function buildTimeline(
           ? rescheduled.details.to_time
           : request.scheduled_time;
       detail = `Rescheduled to ${formatPickupDate(toDate)} at ${toTime}`;
+    }
+    if (status === "pending" && released && request.status === "pending") {
+      detail = [detail, "Your collector couldn't make it"].filter(Boolean).join(" · ");
+    }
+    if (status === "assigned" && released && request.status !== "pending") {
+      detail = "New collector";
     }
     return {
       key: status,
@@ -212,14 +228,24 @@ export default function ClientRequestDetailScreen() {
 
   // Tell the resident when the collector moves the pickup along while they watch.
   const seenStatus = useRef<RequestStatus | null>(null);
+  const missed = request ? isMissedPickup(request) : false;
   useEffect(() => {
     if (!status) return;
     if (seenStatus.current && seenStatus.current !== status) {
-      haptic("success");
-      showToast(headlines[status], status === "cancelled" ? "error" : "info");
+      if (missed) {
+        haptic("warning");
+        showToast("Missed pickup: your collector couldn't find you.", "error");
+      } else if (status === "pending") {
+        // Only a hand-back moves a pickup back to pending.
+        haptic("warning");
+        showToast("Your collector can't make it. Finding you another one.", "info");
+      } else {
+        haptic("success");
+        showToast(headlines[status], status === "cancelled" ? "error" : "info");
+      }
     }
     seenStatus.current = status;
-  }, [status]);
+  }, [status, missed]);
   const scheduleKey = request
     ? `${request.scheduled_date} ${request.scheduled_time}`
     : "";
@@ -280,11 +306,16 @@ export default function ClientRequestDetailScreen() {
     };
   }, [request?.collector_id]);
 
+  // Live ETA: re-route only after the collector moves ~200 m or a minute
+  // passes, not on every position update.
+  const lastRoute = useRef<RouteFetchMark | null>(null);
   useEffect(() => {
     const pickupLocation = getPickupLocation(request);
     if (!pickupLocation || !collectorLocation) return;
     const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
     if (!supabaseUrl) return;
+    if (!shouldRefreshRoute(lastRoute.current, collectorLocation, pickupLocation)) return;
+    lastRoute.current = { origin: collectorLocation, destination: pickupLocation, at: Date.now() };
 
     void supabase.auth.getSession().then(({ data }) =>
       getDirections(
@@ -298,6 +329,8 @@ export default function ClientRequestDetailScreen() {
           setEta(route.etaText);
         })
         .catch(() => {
+          // Try again on the next position instead of waiting a minute.
+          lastRoute.current = null;
           setRoutePolyline(null);
           setEta(null);
         }),
@@ -387,16 +420,20 @@ export default function ClientRequestDetailScreen() {
       <Button
         size="lg"
         icon={Wallet}
-        onPress={() => router.push(`/(tabs)/requests/${request.id}/payment`)}
+        onPress={() => router.push(`/requests/${request.id}/payment`)}
       >
         Pay {price != null ? formatGhs(Number(price)) : "now"}
       </Button>
     ) : request.status === "completed" && request.collector_id && !rated ? (
       <Button
         size="lg"
-        onPress={() => router.push(`/(tabs)/requests/${request.id}/rate`)}
+        onPress={() => router.push(`/requests/${request.id}/rate`)}
       >
         Rate pickup
+      </Button>
+    ) : request.status === "cancelled" ? (
+      <Button size="lg" icon={RotateCcw} onPress={() => router.push(`/new-request?again=${request.id}`)}>
+        Book again
       </Button>
     ) : undefined;
 
@@ -415,7 +452,13 @@ export default function ClientRequestDetailScreen() {
               </Text>
             ) : null}
           </View>
-          <Title className="mt-3">{headlines[request.status]}</Title>
+          <Title className="mt-3">
+            {missed
+              ? "Missed pickup"
+              : request.status === "pending" && wasReleased(events)
+                ? "Finding you a new collector"
+                : headlines[request.status]}
+          </Title>
           <View className="mt-3 gap-2">
             <View className="flex-row items-center gap-2">
               <CalendarDays size={16} color={colors.textMuted} />
@@ -437,7 +480,13 @@ export default function ClientRequestDetailScreen() {
               progress={requestProgress(request.status)}
             />
           ) : null}
-          {request.status === "cancelled" && request.cancel_reason ? (
+          {missed ? (
+            <Banner
+              tone="warning"
+              className="mt-3"
+              body="Your collector came but couldn't find you or the waste."
+            />
+          ) : request.status === "cancelled" && request.cancel_reason ? (
             <Banner
               tone="danger"
               className="mt-3"
@@ -518,7 +567,7 @@ export default function ClientRequestDetailScreen() {
                   variant="secondary"
                   icon={MessageCircle}
                   onPress={() =>
-                    router.push(`/(tabs)/requests/${request.id}/chat`)
+                    router.push(`/requests/${request.id}/chat`)
                   }
                 >
                   Message
@@ -638,7 +687,7 @@ export default function ClientRequestDetailScreen() {
             variant="secondary"
             icon={CalendarClock}
             onPress={() =>
-              router.push(`/(tabs)/requests/${request.id}/reschedule`)
+              router.push(`/requests/${request.id}/reschedule`)
             }
           >
             Reschedule

@@ -168,6 +168,19 @@ export async function cancelRequest(
     .single();
 }
 
+/**
+ * The assigned collector can't make it: the pickup goes back to pending with no collector,
+ * so other collectors can take it. The resident is told a new collector is being found.
+ */
+export function releaseRequest(supabase: SupabaseClient, requestId: string) {
+  return supabase.rpc("release_request", { p_request_id: requestId }).single();
+}
+
+/** The collector arrived and nobody was there: the pickup is closed as missed. */
+export function markNoShow(supabase: SupabaseClient, requestId: string) {
+  return supabase.rpc("mark_no_show", { p_request_id: requestId }).single();
+}
+
 /** Moves a pickup to another slot. The database checks ownership, status and slot capacity. */
 export async function rescheduleRequest(
   supabase: SupabaseClient,

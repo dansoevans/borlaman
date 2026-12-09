@@ -8,8 +8,17 @@ export interface Address {
   city?: string;
   region?: string;
   postal_code?: string;
+  /** Something near the home that helps a collector find it. */
+  landmark?: string;
   lat?: number;
   lng?: number;
+}
+
+/** Which pushes a person wants. Payment and chat messages always send. */
+export interface NotificationPrefs {
+  status_updates?: boolean;
+  promotions?: boolean;
+  quiet_hours?: unknown;
 }
 
 export interface Profile {
@@ -22,6 +31,7 @@ export interface Profile {
   avatar_url: string | null;
   address: Address | null;
   push_token: string | null;
+  notification_prefs?: NotificationPrefs | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -141,7 +151,8 @@ export interface AssignedCollector {
   vehicle_info: Record<string, unknown> | null;
 }
 
-export type RequestEventKind = RequestStatus | "rescheduled";
+/** "released": the collector handed the pickup back and it is open again. */
+export type RequestEventKind = RequestStatus | "rescheduled" | "released";
 
 export interface RequestEvent {
   id: string;

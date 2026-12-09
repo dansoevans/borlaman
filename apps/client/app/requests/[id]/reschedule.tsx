@@ -13,7 +13,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { ArrowRight, CalendarDays } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
-import { supabase } from "../../../../../lib/supabase";
+import { supabase } from "../../../lib/supabase";
 
 const changeable = ["pending", "assigned", "accepted"];
 
@@ -56,7 +56,7 @@ export default function RescheduleScreen() {
 
   function goBack() {
     if (router.canGoBack()) router.back();
-    else if (id) router.replace(`/(tabs)/requests/${id}`);
+    else if (id) router.replace(`/requests/${id}`);
     else router.replace("/(tabs)/history");
   }
 

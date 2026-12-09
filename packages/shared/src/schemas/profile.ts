@@ -7,6 +7,7 @@ export const addressSchema = z.object({
   city: z.string().optional(),
   region: z.string().optional(),
   postal_code: z.string().optional(),
+  landmark: z.string().max(160).optional(),
   lat: z.number().optional(),
   lng: z.number().optional()
 });

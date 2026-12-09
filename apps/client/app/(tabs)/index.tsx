@@ -58,7 +58,7 @@ function LiveCard({ request }: { request: PickupRequest }) {
   return (
     <Card
       tone="brand"
-      onPress={() => router.push(`/(tabs)/requests/${request.id}`)}
+      onPress={() => router.push(`/requests/${request.id}`)}
     >
       <View className="flex-row items-center gap-2">
         <PulseDot color="#A7F3D0" />
@@ -81,7 +81,7 @@ function LiveCard({ request }: { request: PickupRequest }) {
         variant="inverse"
         className="mt-4"
         icon={MapPinned}
-        onPress={() => router.push(`/(tabs)/requests/${request.id}`)}
+        onPress={() => router.push(`/requests/${request.id}`)}
       >
         Track pickup
       </Button>
@@ -216,7 +216,7 @@ export default function ClientHomeScreen() {
               variant="inverse"
               className="mt-4"
               icon={CalendarPlus}
-              onPress={() => router.push("/(tabs)/new-request")}
+              onPress={() => router.push("/new-request")}
             >
               Book now
             </Button>
@@ -253,7 +253,7 @@ export default function ClientHomeScreen() {
           ) : nextPickup ? (
             <RequestCard
               request={nextPickup}
-              onPress={() => router.push(`/(tabs)/requests/${nextPickup.id}`)}
+              onPress={() => router.push(`/requests/${nextPickup.id}`)}
               footer={
                 <View className="mt-3 gap-2">
                   <ProgressBar progress={requestProgress(nextPickup.status)} />
@@ -270,7 +270,7 @@ export default function ClientHomeScreen() {
                 title="Nothing booked"
                 body="Your next pickup shows here."
                 action="Book a pickup"
-                onAction={() => router.push("/(tabs)/new-request")}
+                onAction={() => router.push("/new-request")}
               />
             </Card>
           )}
@@ -289,7 +289,7 @@ export default function ClientHomeScreen() {
               <Appear key={request.id} index={index + 4}>
                 <RequestCard
                   request={request}
-                  onPress={() => router.push(`/(tabs)/requests/${request.id}`)}
+                  onPress={() => router.push(`/requests/${request.id}`)}
                 />
               </Appear>
             ))}

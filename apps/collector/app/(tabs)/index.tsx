@@ -197,7 +197,7 @@ export default function CollectorDashboardScreen() {
             {firstName}
           </Text>
         </View>
-        <IconButton icon={Bell} label="Alerts" badge={unread} onPress={() => router.push("/(tabs)/notifications")} />
+        <IconButton icon={Bell} label="Alerts" badge={unread} onPress={() => router.push("/notifications")} />
       </Appear>
 
       {!route.loaded ? (
@@ -284,10 +284,10 @@ export default function CollectorDashboardScreen() {
               <RequestCard
                 request={nextStop.job}
                 distance={nextStop.legMeters != null ? formatDistance(nextStop.legMeters) : null}
-                onPress={() => router.push(`/(tabs)/requests/${nextStop.job.id}`)}
+                onPress={() => router.push(`/requests/${nextStop.job.id}`)}
                 footer={
                   <View className="mt-4 flex-row gap-2">
-                    <Button className="flex-1" size="sm" onPress={() => router.push(`/(tabs)/requests/${nextStop.job.id}`)}>
+                    <Button className="flex-1" size="sm" onPress={() => router.push(`/requests/${nextStop.job.id}`)}>
                       Open job
                     </Button>
                     {nextStop.point ? (

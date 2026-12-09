@@ -198,8 +198,8 @@ export default function ClientNotificationsScreen() {
     if (!requestId) return;
     router.push(
       item.type === "chat"
-        ? `/(tabs)/requests/${requestId}/chat`
-        : `/(tabs)/requests/${requestId}`,
+        ? `/requests/${requestId}/chat`
+        : `/requests/${requestId}`,
     );
   }
 

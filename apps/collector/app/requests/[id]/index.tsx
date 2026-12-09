@@ -1,15 +1,20 @@
 import {
   assignCollector,
   binSizeDetails,
-  cancelRequest,
   confirmCashPayment,
   formatPickupDate,
   getDirections,
+  shouldRefreshRoute,
+  type RouteFetchMark,
   getPickupPhotoUrls,
   getRequestById,
   getRequestEvents,
   markAwaitingPayment,
+  markNoShow,
+  noShowSecondsLeft,
   recordPickupDetails,
+  releasableStatuses,
+  releaseRequest,
   subscribeToRequest,
   updateRequestStatus,
   uploadPickupPhoto,
@@ -43,7 +48,7 @@ import {
 import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { Camera, MapPinOff, MessageCircle, Navigation, Phone, PackageSearch, UserRound, X } from "lucide-react-native";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Image, Linking, Pressable, Text, View } from "react-native";
 import { useCollectorTracking } from "../../../hooks/useCollectorTracking";
 import { useCollectorContext } from "../../../lib/collector";
@@ -75,7 +80,6 @@ const progressToast: Partial<Record<RequestStatus, string>> = {
   arrived: "Arrival shared"
 };
 
-const cancellable: RequestStatus[] = ["assigned", "accepted", "on_the_way", "arrived"];
 const chatOpen: RequestStatus[] = ["assigned", "accepted", "on_the_way", "arrived", "picked_up", "awaiting_payment"];
 
 function getPickupLocation(request: PickupRequest | null): LocationPoint | null {
@@ -126,6 +130,40 @@ function buildTimeline(request: PickupRequest, events: RequestEvent[]): Timeline
       state: index < current || request.status === "completed" ? "done" : index === current ? "current" : "upcoming"
     };
   });
+}
+
+/** When the collector tapped "I've arrived": the latest arrival in the history, else the last update. */
+function arrivalTime(request: PickupRequest, events: RequestEvent[]) {
+  return [...events].reverse().find((event) => event.event === "arrived")?.created_at ?? request.updated_at;
+}
+
+/** "3:05" */
+function countdown(seconds: number) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/** Ticks on its own so the rest of the screen (and its map) doesn't re-render every second. */
+function NoShowWait({ arrivedAt }: { arrivedAt: string }) {
+  const [secondsLeft, setSecondsLeft] = useState(() => noShowSecondsLeft(arrivedAt));
+
+  useEffect(() => {
+    setSecondsLeft(noShowSecondsLeft(arrivedAt));
+    if (noShowSecondsLeft(arrivedAt) === 0) return;
+    const timer = setInterval(() => {
+      const left = noShowSecondsLeft(arrivedAt);
+      setSecondsLeft(left);
+      if (left === 0) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [arrivedAt]);
+
+  return (
+    <Text className="text-center text-[13px] text-stone-500 dark:text-stone-400">
+      {secondsLeft > 0
+        ? `Nobody here yet? You can mark it missed in ${countdown(secondsLeft)}.`
+        : "Nobody came out? Tap Can't collect to mark it missed."}
+    </Text>
+  );
 }
 
 function DetailRow({ label, value }: { label: string; value: string }) {
@@ -198,12 +236,16 @@ export default function CollectorRequestDetailScreen() {
     void getPickupPhotoUrls(supabase, paths).then(setSavedPhotoUrls);
   }, [savedPhotoKey]);
 
+  // Re-route only after moving ~200 m or a minute passing, not on every fix.
+  const lastRoute = useRef<RouteFetchMark | null>(null);
   useEffect(() => {
     const pickupLocation = getPickupLocation(request);
     const collectorLocation = tracking.location;
     if (!pickupLocation || !collectorLocation) return;
     const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
     if (!supabaseUrl) return;
+    if (!shouldRefreshRoute(lastRoute.current, collectorLocation, pickupLocation)) return;
+    lastRoute.current = { origin: collectorLocation, destination: pickupLocation, at: Date.now() };
 
     void supabase.auth.getSession().then(({ data }) =>
       getDirections(collectorLocation, pickupLocation, `${supabaseUrl}/functions/v1/optimize-route`, data.session?.access_token)
@@ -212,6 +254,7 @@ export default function CollectorRequestDetailScreen() {
           setEta(route.etaText);
         })
         .catch(() => {
+          lastRoute.current = null;
           setRoutePolyline(null);
           setEta(null);
         })
@@ -345,27 +388,67 @@ export default function CollectorRequestDetailScreen() {
     ]);
   }
 
-  function handleCancel() {
-    if (!request || !userId) return;
-    Alert.alert("Cancel this pickup?", "The resident will be told you can't make it.", [
-      { text: "Keep it", style: "cancel" },
-      {
-        text: "Cancel pickup",
-        style: "destructive",
-        onPress: async () => {
-          try {
-            const { data, error } = await cancelRequest(supabase, request.id, "Cancelled by collector", userId, request.status);
-            if (error) Alert.alert("Couldn't cancel", error.message);
-            else if (data) {
-              setRequest(data as PickupRequest);
-              showToast("Pickup cancelled", "info");
-            }
-          } catch (error) {
-            Alert.alert("Couldn't cancel", error instanceof Error ? error.message : "Please try again.");
-          }
-        }
+  async function release() {
+    if (!request) return;
+    setBusy(true);
+    const { error } = await releaseRequest(supabase, request.id);
+    setBusy(false);
+    if (error) {
+      Alert.alert("Couldn't hand it back", error.message);
+      return;
+    }
+    showToast("Pickup handed back", "info");
+    goBack();
+  }
+
+  async function markMissed() {
+    if (!request) return;
+    setBusy(true);
+    const { error } = await markNoShow(supabase, request.id);
+    setBusy(false);
+    if (error) {
+      Alert.alert("Couldn't close the pickup", error.message);
+      return;
+    }
+    showToast("Marked as missed", "info");
+    goBack();
+  }
+
+  function handleCantCollect() {
+    if (!request) return;
+    if (request.status === "arrived") {
+      const secondsLeft = noShowSecondsLeft(arrivalTime(request, events));
+      if (secondsLeft > 0) {
+        const wait = secondsLeft >= 60 ? `${Math.ceil(secondsLeft / 60)} min` : `${secondsLeft} sec`;
+        Alert.alert(
+          "Give the resident a moment",
+          `You can mark this pickup missed in ${wait}, so the resident has time to come out. If you can't take it, you can hand it back now.`,
+          [
+            { text: "Keep waiting", style: "cancel" },
+            { text: "Hand it back", onPress: () => void release() }
+          ]
+        );
+        return;
       }
-    ]);
+      Alert.alert(
+        "Can't collect this pickup?",
+        "If nobody's here, the pickup is closed and the resident is told. If you can't take it, it goes back on the feed.",
+        [
+          { text: "Nobody's here", style: "destructive", onPress: () => void markMissed() },
+          { text: "Hand it back", onPress: () => void release() },
+          { text: "Keep it", style: "cancel" }
+        ]
+      );
+      return;
+    }
+    Alert.alert(
+      "Hand this pickup back?",
+      "It goes back on the feed so another collector can take it. The resident is told you can't make it.",
+      [
+        { text: "Keep it", style: "cancel" },
+        { text: "Hand it back", style: "destructive", onPress: () => void release() }
+      ]
+    );
   }
 
   if (!request) {
@@ -383,7 +466,7 @@ export default function CollectorRequestDetailScreen() {
 
   const isMine = Boolean(collectorId && request.collector_id === collectorId);
   const canAccept = request.status === "pending" && Boolean(collector?.is_verified);
-  const canCancel = isMine && cancellable.includes(request.status);
+  const canRelease = isMine && (releasableStatuses as readonly RequestStatus[]).includes(request.status);
   const action = isMine ? nextAction[request.status] : undefined;
   const pickupLocation = getPickupLocation(request);
   const previewPrice = rate && Number(weight) > 0 ? Number(weight) * rate : null;
@@ -396,18 +479,19 @@ export default function CollectorRequestDetailScreen() {
   else if (isMine && request.status === "awaiting_payment") primary = { label: "Paid in cash", onPress: handleCash };
 
   const footer =
-    primary || canCancel ? (
+    primary || canRelease ? (
       <View className="gap-2">
         {primary ? (
           <Button size="lg" loading={busy} onPress={primary.onPress}>
             {primary.label}
           </Button>
         ) : null}
-        {canCancel ? (
-          <Button variant="danger" disabled={busy} onPress={handleCancel}>
-            Cancel pickup
+        {canRelease ? (
+          <Button variant="danger" disabled={busy} onPress={handleCantCollect}>
+            {request.status === "arrived" ? "Can't collect" : "Can't make it"}
           </Button>
         ) : null}
+        {canRelease && request.status === "arrived" ? <NoShowWait arrivedAt={arrivalTime(request, events)} /> : null}
       </View>
     ) : undefined;
 
@@ -491,8 +575,14 @@ export default function CollectorRequestDetailScreen() {
               Directions
             </Button>
           ) : null}
-          {tracking.permissionStatus && tracking.permissionStatus !== "granted" ? (
-            <Text className="mt-2 text-[13px] text-rose-600 dark:text-rose-300">Allow location access for live tracking and directions.</Text>
+          {tracking.mode === "denied" ? (
+            <Text className="mt-2 text-[13px] text-rose-600 dark:text-rose-300">
+              Location is off, so the client can't see you coming. Turn it on in Settings.
+            </Text>
+          ) : tracking.mode === "foreground" ? (
+            <Text className="mt-2 text-[13px] text-amber-700 dark:text-amber-300">
+              Keep Borlaman open while you drive so the client can follow you. To share with the screen locked, allow location "Always" in Settings.
+            </Text>
           ) : null}
         </View>
       ) : (
@@ -518,7 +608,7 @@ export default function CollectorRequestDetailScreen() {
                 </View>
               ) : null}
               <View className="flex-1">
-                <Button variant="outline" icon={MessageCircle} onPress={() => router.push(`/(tabs)/requests/${request.id}/chat`)}>
+                <Button variant="outline" icon={MessageCircle} onPress={() => router.push(`/requests/${request.id}/chat`)}>
                   Message
                 </Button>
               </View>

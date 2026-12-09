@@ -91,7 +91,7 @@ export default function HistoryScreen() {
           <Button
             size="sm"
             icon={Plus}
-            onPress={() => router.push("/(tabs)/new-request")}
+            onPress={() => router.push("/new-request")}
           >
             New
           </Button>
@@ -118,7 +118,7 @@ export default function HistoryScreen() {
           {...(filter === "active" || filter === "all"
             ? {
                 action: "Book a pickup",
-                onAction: () => router.push("/(tabs)/new-request"),
+                onAction: () => router.push("/new-request"),
               }
             : {})}
         />
@@ -128,7 +128,7 @@ export default function HistoryScreen() {
             <Appear key={request.id} index={index}>
               <RequestCard
                 request={request}
-                onPress={() => router.push(`/(tabs)/requests/${request.id}`)}
+                onPress={() => router.push(`/requests/${request.id}`)}
               />
             </Appear>
           ))}

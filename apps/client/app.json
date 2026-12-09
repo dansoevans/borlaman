@@ -13,21 +13,18 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.borlaman.client",
-      "config": {
-        "googleMapsApiKey": "${EXPO_PUBLIC_GOOGLE_MAPS_API_KEY}"
-      },
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Borlaman uses your location to fill in your pickup address so the collector can find you.",
         "NSCameraUsageDescription": "Borlaman uses the camera to photograph pickups.",
         "NSPhotoLibraryUsageDescription": "Borlaman uses your photos to attach pickup pictures."
-      }
+      },
+      "icon": "./assets/icon.png"
     },
     "android": {
       "package": "com.borlaman.client",
-      "config": {
-        "googleMaps": {
-          "apiKey": "${EXPO_PUBLIC_GOOGLE_MAPS_API_KEY}"
-        }
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#047857"
       }
     },
     "plugins": [
@@ -46,10 +43,22 @@
           "photosPermission": "Borlaman uses your photos to attach pickup pictures.",
           "cameraPermission": "Borlaman uses the camera to photograph pickups."
         }
+      ],
+      "expo-web-browser",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 120,
+          "resizeMode": "contain",
+          "backgroundColor": "#065F46"
+        }
       ]
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "icon": "./assets/icon.png",
+    "backgroundColor": "#F7F7F5"
   }
 }

@@ -36,7 +36,8 @@ export async function uploadAvatar(
   file: Blob | ArrayBuffer,
   contentType = "image/jpeg"
 ) {
-  const path = `${userId}/avatar-${Date.now()}.jpg`;
+  const extension = contentType === "image/png" ? "png" : contentType === "image/webp" ? "webp" : "jpg";
+  const path = `${userId}/avatar-${Date.now()}.${extension}`;
   const upload = await supabase.storage.from("avatars").upload(path, file, {
     upsert: true,
     contentType
@@ -45,7 +46,8 @@ export async function uploadAvatar(
   if (upload.error) return upload;
 
   const { data } = supabase.storage.from("avatars").getPublicUrl(path);
-  await updateProfile(supabase, userId, { avatar_url: data.publicUrl });
+  const saved = await updateProfile(supabase, userId, { avatar_url: data.publicUrl });
+  if (saved.error) return { data: null, error: saved.error };
 
   return { data: { path, publicUrl: data.publicUrl }, error: null };
 }

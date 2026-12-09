@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Banknote, CheckCircle2, CreditCard, ShieldCheck, Smartphone } from "lucide-react-native";
 import { useCallback, useEffect, useState, type ComponentType } from "react";
 import { Alert, Linking, Pressable, Text, View } from "react-native";
-import { supabase } from "../../../../../lib/supabase";
+import { supabase } from "../../../lib/supabase";
 
 type Method = "online" | "cash";
 
@@ -69,7 +69,7 @@ export default function PaymentScreen() {
 
   function goBack() {
     if (router.canGoBack()) router.back();
-    else if (id) router.replace(`/(tabs)/requests/${id}`);
+    else if (id) router.replace(`/requests/${id}`);
     else router.replace("/(tabs)/history");
   }
 

@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Star } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { Alert, Pressable, Text, View } from "react-native";
-import { supabase } from "../../../../../lib/supabase";
+import { supabase } from "../../../lib/supabase";
 
 const ratingWords = ["", "Poor", "Fair", "Good", "Very good", "Excellent"];
 
@@ -24,7 +24,7 @@ export default function RatePickupScreen() {
 
   function goBack() {
     if (router.canGoBack()) router.back();
-    else if (id) router.replace(`/(tabs)/requests/${id}`);
+    else if (id) router.replace(`/requests/${id}`);
     else router.replace("/(tabs)/history");
   }
 

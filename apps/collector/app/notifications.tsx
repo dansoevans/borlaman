@@ -11,9 +11,9 @@ import { router, useFocusEffect } from "expo-router";
 import { Bell, Inbox, MessageCircle, ShieldCheck, Truck, Wallet } from "lucide-react-native";
 import { useCallback, useEffect, useState, type ComponentType } from "react";
 import { Pressable, Text, View } from "react-native";
-import { isSameDay, timeAgo } from "../../lib/format";
-import { refreshUnreadCount } from "../../lib/notifications";
-import { supabase } from "../../lib/supabase";
+import { isSameDay, timeAgo } from "../lib/format";
+import { refreshUnreadCount } from "../lib/notifications";
+import { supabase } from "../lib/supabase";
 
 const typeIcons: Record<NotificationType, ComponentType<{ size?: number; color?: string }>> = {
   chat: MessageCircle,
@@ -114,9 +114,9 @@ export default function CollectorNotificationsScreen() {
     const requestId = notification.data?.request_id;
     if (typeof requestId !== "string") return;
     if (notification.type === "chat" || notification.data?.screen === "chat") {
-      router.push(`/(tabs)/requests/${requestId}/chat`);
+      router.push(`/requests/${requestId}/chat`);
     } else {
-      router.push(`/(tabs)/requests/${requestId}`);
+      router.push(`/requests/${requestId}`);
     }
   }
 

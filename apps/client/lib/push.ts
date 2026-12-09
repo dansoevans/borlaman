@@ -83,6 +83,6 @@ export function useOpenRequestFromNotification() {
     const data = response?.notification.request.content.data;
     const requestId = data?.request_id;
     if (typeof requestId !== "string") return;
-    router.push(data?.screen === "chat" ? `/(tabs)/requests/${requestId}/chat` : `/(tabs)/requests/${requestId}`);
+    router.push(data?.screen === "chat" ? `/requests/${requestId}/chat` : `/requests/${requestId}`);
   }, [response]);
 }

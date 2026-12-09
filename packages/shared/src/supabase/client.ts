@@ -13,6 +13,17 @@ export interface BorlamanClientOptions {
   storage?: SupportedStorage;
   /** Read a session from the URL after an email link (password reset). Web only. */
   detectSessionInUrl?: boolean;
+  /**
+   * Storage key for the session. Each app uses its own so the resident and
+   * collector apps never read (or sign out) each other's session when they
+   * share a keychain, as they do inside Expo Go.
+   */
+  storageKey?: string;
+  /**
+   * "pkce" for apps that sign in through a browser (Google): the redirect then
+   * carries a one-time code instead of the tokens themselves.
+   */
+  flowType?: "pkce" | "implicit";
 }
 
 export function createBorlamanSupabaseClient(
@@ -28,7 +39,9 @@ export function createBorlamanSupabaseClient(
       autoRefreshToken: true,
       persistSession: true,
       detectSessionInUrl: options.detectSessionInUrl ?? false,
-      ...(options.storage ? { storage: options.storage } : {})
+      ...(options.storage ? { storage: options.storage } : {}),
+      ...(options.storageKey ? { storageKey: options.storageKey } : {}),
+      ...(options.flowType ? { flowType: options.flowType } : {})
     }
   });
 }

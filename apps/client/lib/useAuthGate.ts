@@ -3,6 +3,7 @@ import { router, useSegments } from "expo-router";
 import { useEffect, useState } from "react";
 import { Alert } from "react-native";
 import { useLiveNotifications } from "./notifications";
+import { hasSeenWelcome, markWelcomeSeen } from "./onboarding";
 import { registerForPushNotifications } from "./push";
 import { supabase } from "./supabase";
 
@@ -30,7 +31,10 @@ export function useAuthGate(
 ) {
   const segments = useSegments();
   const [session, setSession] = useState<Session | null>(null);
-  const [ready, setReady] = useState(false);
+  const [sessionChecked, setSessionChecked] = useState(false);
+  // null until we know whether this device has seen the welcome slides.
+  const [welcomeSeen, setWelcomeSeen] = useState<boolean | null>(appRole === "client" ? null : true);
+  const ready = sessionChecked && welcomeSeen !== null;
   // null while the profile is loading (or signed out); then whether it's complete.
   const [profileComplete, setProfileComplete] = useState<boolean | null>(null);
   const [profileVersion, setProfileVersion] = useState(0);
@@ -46,24 +50,34 @@ export function useAuthGate(
   useEffect(() => {
     let active = true;
 
+    if (appRole === "client") void hasSeenWelcome().then((seen) => active && setWelcomeSeen((known) => known === true || seen));
+
     void supabase.auth.getSession().then(({ data }) => {
       if (!active) return;
       setSession(data.session);
-      setReady(true);
+      setSessionChecked(true);
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
-      setReady(true);
+      setSessionChecked(true);
     });
 
     return () => {
       active = false;
       listener.subscription.unsubscribe();
     };
-  }, []);
+  }, [appRole]);
 
   const userId = session?.user.id ?? null;
+
+  // Anyone who has signed in on this device skips the welcome slides from now on,
+  // including after they sign out.
+  useEffect(() => {
+    if (!userId || appRole !== "client") return;
+    setWelcomeSeen(true);
+    void markWelcomeSeen();
+  }, [userId, appRole]);
 
   useEffect(() => {
     if (!userId) {
@@ -109,7 +123,7 @@ export function useAuthGate(
     const onCompletion = inAuthGroup && screen === "profile-completion";
 
     if (!session) {
-      if (!inAuthGroup) router.replace("/(auth)/login");
+      if (!inAuthGroup) router.replace(welcomeSeen ? "/(auth)/login" : "/(auth)/welcome");
       return;
     }
 
@@ -118,7 +132,7 @@ export function useAuthGate(
     } else if (profileComplete === true && (atStart || inAuthGroup)) {
       router.replace("/(tabs)");
     }
-  }, [ready, session, segments, profileComplete]);
+  }, [ready, session, segments, profileComplete, welcomeSeen]);
 
   return { ready, session, profileComplete };
 }

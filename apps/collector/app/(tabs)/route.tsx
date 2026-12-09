@@ -328,7 +328,7 @@ export default function CollectorRouteScreen() {
             }}
             renderItem={({ item, index }) => (
               <Appear index={index}>
-                <StopCard stop={item} width={cardWidth} onOpen={() => router.push(`/(tabs)/requests/${item.job.id}`)} />
+                <StopCard stop={item} width={cardWidth} onOpen={() => router.push(`/requests/${item.job.id}`)} />
               </Appear>
             )}
           />

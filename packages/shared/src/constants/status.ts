@@ -46,6 +46,31 @@ export const activeJobStatuses = [
   "awaiting_payment"
 ] as const satisfies readonly RequestStatus[];
 
+/** Statuses in which the assigned collector can hand a pickup back to the feed. */
+export const releasableStatuses = [
+  "assigned",
+  "accepted",
+  "on_the_way",
+  "arrived"
+] as const satisfies readonly RequestStatus[];
+
+/** The cancel reason the database sets when a collector arrives and nobody is there. */
+export const NO_SHOW_REASON = "Nobody was at the pickup point";
+
+export function isMissedPickup(request: { status: RequestStatus; cancel_reason?: string | null }) {
+  return request.status === "cancelled" && request.cancel_reason === NO_SHOW_REASON;
+}
+
+/** How long a collector waits after arriving before they can mark a pickup missed (mark_no_show checks it too). */
+export const NO_SHOW_WAIT_MINUTES = 5;
+
+/** Seconds left before a pickup that arrived at `arrivedAt` can be marked missed; 0 once the wait is over. */
+export function noShowSecondsLeft(arrivedAt: string | null | undefined, now = Date.now()) {
+  if (!arrivedAt) return NO_SHOW_WAIT_MINUTES * 60;
+  const readyAt = new Date(arrivedAt).getTime() + NO_SHOW_WAIT_MINUTES * 60_000;
+  return Math.max(0, Math.ceil((readyAt - now) / 1000));
+}
+
 export function canTransitionRequest(from: RequestStatus, to: RequestStatus) {
   return allowedRequestTransitions[from].includes(to);
 }

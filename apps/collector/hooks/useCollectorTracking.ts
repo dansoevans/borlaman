@@ -1,15 +1,14 @@
-import {
-  logCollectorLocation,
-  updateCollectorLocation,
-  type LocationPoint,
-  type RequestStatus
-} from "@borlaman/shared";
-import * as Location from "expo-location";
+import type { LocationPoint, RequestStatus } from "@borlaman/shared";
 import { useEffect, useState } from "react";
-import { supabase } from "../lib/supabase";
+import { onTrackedLocation, startTracking, stopTrackingFor, type TrackingMode } from "../lib/backgroundTracking";
 
 const trackingStatuses: RequestStatus[] = ["on_the_way", "arrived"];
 
+/**
+ * Shares the collector's location while a pickup is on the way or arrived.
+ * Sharing keeps going after this screen closes (and in the background when
+ * allowed), and stops once the pickup leaves those statuses.
+ */
 export function useCollectorTracking({
   collectorId,
   requestId,
@@ -20,61 +19,35 @@ export function useCollectorTracking({
   status: RequestStatus;
 }) {
   const [location, setLocation] = useState<LocationPoint | null>(null);
-  const [permissionStatus, setPermissionStatus] = useState<Location.PermissionStatus | null>(null);
+  const [mode, setMode] = useState<TrackingMode | null>(null);
+
+  useEffect(() => onTrackedLocation(setLocation), []);
+
+  const shouldTrack = trackingStatuses.includes(status);
 
   useEffect(() => {
-    if (!collectorId || !requestId || !trackingStatuses.includes(status)) return;
-
-    const activeCollectorId = collectorId;
-    const activeRequestId = requestId;
-    let subscription: Location.LocationSubscription | null = null;
-    const channel = supabase.channel(`tracking:${activeRequestId}`, {
-      config: { presence: { key: activeCollectorId } }
-    });
-
-    async function startTracking() {
-      const permission = await Location.requestForegroundPermissionsAsync();
-      setPermissionStatus(permission.status);
-
-      if (permission.status !== Location.PermissionStatus.GRANTED) return;
-
-      await channel.subscribe();
-
-      subscription = await Location.watchPositionAsync(
-        {
-          accuracy: Location.Accuracy.Balanced,
-          timeInterval: 10000,
-          distanceInterval: 10
-        },
-        async (position) => {
-          const nextLocation: LocationPoint = {
-            lat: position.coords.latitude,
-            lng: position.coords.longitude,
-            heading: position.coords.heading,
-            speed: position.coords.speed,
-            updated_at: new Date().toISOString()
-          };
-
-          setLocation(nextLocation);
-          await Promise.all([
-            updateCollectorLocation(supabase, activeCollectorId, nextLocation),
-            logCollectorLocation(supabase, activeCollectorId, activeRequestId, nextLocation),
-            channel.track({
-              collector_id: activeCollectorId,
-              ...nextLocation
-            })
-          ]);
-        }
-      );
+    if (!collectorId || !requestId) return;
+    if (!shouldTrack) {
+      setMode(null);
+      void stopTrackingFor(requestId);
+      return;
     }
-
-    void startTracking();
-
+    let cancelled = false;
+    void startTracking(collectorId, requestId)
+      .then((next) => {
+        if (!cancelled) setMode(next);
+      })
+      .catch(() => {
+        if (!cancelled) setMode("denied");
+      });
     return () => {
-      subscription?.remove();
-      void supabase.removeChannel(channel);
+      cancelled = true;
     };
-  }, [collectorId, requestId, status]);
+  }, [collectorId, requestId, shouldTrack]);
 
-  return { location, permissionStatus };
+  return {
+    location,
+    mode,
+    permissionStatus: mode === null ? null : mode === "denied" ? ("denied" as const) : ("granted" as const)
+  };
 }

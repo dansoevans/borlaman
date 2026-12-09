@@ -17,6 +17,7 @@ function eventLabel(event: RequestEvent) {
     return to ? `Rescheduled to ${shortDate(to)}, ${String(event.details?.to_time ?? "")}` : "Rescheduled";
   }
   if (event.event === "pending") return "Booked";
+  if (event.event === "released") return "Collector handed it back";
   if (event.event === "awaiting_payment") return "Payment requested";
   if (event.event === "completed") return "Paid and completed";
   return requestStatusLabels[event.event as RequestStatus] ?? titleCase(event.event);
